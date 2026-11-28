@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Component, createContext, useContext, useEffect, useState } from "react";
+import React, { Component, createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -16,14 +16,26 @@ import {
   OperationType,
   testFirestoreConnection,
 } from "@/lib/firebase/client";
+import {
+  fetchDbStorageCounts,
+  syncAllDashboardDataToFirebase,
+  type DbCollectionCounts,
+  type FullDbSyncResult,
+} from "@/lib/firebase/fullSync";
 
 interface FirebaseAuthContextValue {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
   authError: string | null;
+  dbSyncing: boolean;
+  dbCounts: DbCollectionCounts | null;
+  lastDbSyncAt: string | null;
+  dbSyncError: string | null;
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
+  syncAllToDatabase: () => Promise<FullDbSyncResult | null>;
+  refreshDbCounts: () => Promise<void>;
 }
 
 const FirebaseAuthContext = createContext<FirebaseAuthContextValue>({
@@ -31,8 +43,14 @@ const FirebaseAuthContext = createContext<FirebaseAuthContextValue>({
   authReady: false,
   signingIn: false,
   authError: null,
+  dbSyncing: false,
+  dbCounts: null,
+  lastDbSyncAt: null,
+  dbSyncError: null,
   signInWithGoogle: async () => {},
   signOutUser: async () => {},
+  syncAllToDatabase: async () => null,
+  refreshDbCounts: async () => {},
 });
 
 export function useFirebaseAuth() {
@@ -106,6 +124,39 @@ export default function FirebaseProvider({ children }: { children: React.ReactNo
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [dbSyncing, setDbSyncing] = useState(false);
+  const [dbCounts, setDbCounts] = useState<DbCollectionCounts | null>(null);
+  const [lastDbSyncAt, setLastDbSyncAt] = useState<string | null>(null);
+  const [dbSyncError, setDbSyncError] = useState<string | null>(null);
+  const syncedUidRef = useRef<string | null>(null);
+
+  const runFullSync = useCallback(async (activeUser: User): Promise<FullDbSyncResult | null> => {
+    if (!activeUser.emailVerified) return null;
+    setDbSyncing(true);
+    setDbSyncError(null);
+    try {
+      const result = await syncAllDashboardDataToFirebase(activeUser);
+      setDbCounts(result.counts);
+      if (result.ok) {
+        setLastDbSyncAt(result.syncedAt);
+      } else if (result.error) {
+        setDbSyncError(result.error);
+      }
+      return result;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Database sync failed";
+      setDbSyncError(msg);
+      return null;
+    } finally {
+      setDbSyncing(false);
+    }
+  }, []);
+
+  const refreshDbCounts = useCallback(async () => {
+    if (!user || !user.emailVerified) return;
+    const counts = await fetchDbStorageCounts(user);
+    setDbCounts(counts);
+  }, [user]);
 
   useEffect(() => {
     void testFirestoreConnection();
@@ -113,17 +164,28 @@ export default function FirebaseProvider({ children }: { children: React.ReactNo
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
-      if (nextUser) {
+      if (nextUser && nextUser.emailVerified) {
         try {
           await syncUserProfile(nextUser);
+          if (syncedUidRef.current !== nextUser.uid) {
+            syncedUidRef.current = nextUser.uid;
+            await runFullSync(nextUser);
+          } else {
+            const counts = await fetchDbStorageCounts(nextUser);
+            setDbCounts(counts);
+          }
         } catch {
           // Handled via structured error logger
         }
+      } else {
+        syncedUidRef.current = null;
+        setDbCounts(null);
+        setLastDbSyncAt(null);
       }
     });
 
     return () => unsub();
-  }, []);
+  }, [runFullSync]);
 
   const signInWithGoogle = async () => {
     setSigningIn(true);
@@ -140,13 +202,34 @@ export default function FirebaseProvider({ children }: { children: React.ReactNo
 
   const signOutUser = async () => {
     setAuthError(null);
+    syncedUidRef.current = null;
+    setDbCounts(null);
+    setLastDbSyncAt(null);
     await signOut(auth);
+  };
+
+  const syncAllToDatabase = async () => {
+    if (!user) return null;
+    return runFullSync(user);
   };
 
   return (
     <FirebaseErrorBoundary>
       <FirebaseAuthContext.Provider
-        value={{ user, authReady, signingIn, authError, signInWithGoogle, signOutUser }}
+        value={{
+          user,
+          authReady,
+          signingIn,
+          authError,
+          dbSyncing,
+          dbCounts,
+          lastDbSyncAt,
+          dbSyncError,
+          signInWithGoogle,
+          signOutUser,
+          syncAllToDatabase,
+          refreshDbCounts,
+        }}
       >
         {children}
       </FirebaseAuthContext.Provider>

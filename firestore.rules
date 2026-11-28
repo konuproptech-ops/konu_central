@@ -25,9 +25,16 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
-    function isAdmin() {
+    function isBootstrappedAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == '24211a05ka@gmail.com' ||
+        request.auth.token.email == 'konuproptech@gmail.com' ||
+        request.auth.token.email == '24211a05ka@gmail.com'
+      );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -105,6 +112,248 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidHrTeamRow(row) {
+      return row is map
+        && row.keys().hasAll(['area', 'open', 'filled', 'activeCandidates', 'oldestVacancyDays'])
+        && row.keys().hasOnly(['area', 'open', 'filled', 'activeCandidates', 'oldestVacancyDays'])
+        && row.area is string && row.area.size() >= 1 && row.area.size() <= 80
+        && row.open is int && row.open >= 0 && row.open <= 10000
+        && row.filled is int && row.filled >= 0 && row.filled <= 10000
+        && row.activeCandidates is int && row.activeCandidates >= 0 && row.activeCandidates <= 100000
+        && row.oldestVacancyDays is int && row.oldestVacancyDays >= 0 && row.oldestVacancyDays <= 3650;
+    }
+
+    function isValidHrStageRow(row) {
+      return row is map
+        && row.keys().hasAll(['stage', 'count'])
+        && row.keys().hasOnly(['stage', 'count'])
+        && row.stage is string && row.stage.size() >= 1 && row.stage.size() <= 80
+        && row.count is int && row.count >= 0 && row.count <= 100000;
+    }
+
+    function isValidHrSnapshot(data) {
+      return data.keys().hasAll([
+          'periodKey', 'periodLabel', 'compareLabel',
+          'openPositions', 'openPositionsCompare',
+          'positionsFilled', 'positionsFilledCompare',
+          'activeCandidates', 'activeCandidatesCompare',
+          'medianTimeToHireDays', 'medianTimeToHireTargetDays', 'medianTimeToHireCompareDays',
+          'activeHeadcount', 'activeHeadcountCompare',
+          'joiners', 'exits', 'joinersCompare', 'exitsCompare',
+          'hiringByTeam', 'candidatesByStage', 'followUps',
+          'ownerLabel', 'sourceNote', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'periodKey', 'periodLabel', 'compareLabel',
+          'openPositions', 'openPositionsCompare',
+          'positionsFilled', 'positionsFilledCompare',
+          'activeCandidates', 'activeCandidatesCompare',
+          'medianTimeToHireDays', 'medianTimeToHireTargetDays', 'medianTimeToHireCompareDays',
+          'activeHeadcount', 'activeHeadcountCompare',
+          'joiners', 'exits', 'joinersCompare', 'exitsCompare',
+          'hiringByTeam', 'candidatesByStage', 'followUps',
+          'ownerLabel', 'sourceNote', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 32
+        && data.periodKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 80
+        && data.compareLabel is string && data.compareLabel.size() >= 1 && data.compareLabel.size() <= 80
+        && data.openPositions is int && data.openPositions >= 0 && data.openPositions <= 10000
+        && data.openPositionsCompare is int && data.openPositionsCompare >= 0 && data.openPositionsCompare <= 10000
+        && data.positionsFilled is int && data.positionsFilled >= 0 && data.positionsFilled <= 10000
+        && data.positionsFilledCompare is int && data.positionsFilledCompare >= 0 && data.positionsFilledCompare <= 10000
+        && data.activeCandidates is int && data.activeCandidates >= 0 && data.activeCandidates <= 100000
+        && data.activeCandidatesCompare is int && data.activeCandidatesCompare >= 0 && data.activeCandidatesCompare <= 100000
+        && data.medianTimeToHireDays is int && data.medianTimeToHireDays >= 0 && data.medianTimeToHireDays <= 3650
+        && data.medianTimeToHireTargetDays is int && data.medianTimeToHireTargetDays >= 1 && data.medianTimeToHireTargetDays <= 365
+        && data.medianTimeToHireCompareDays is int && data.medianTimeToHireCompareDays >= 0 && data.medianTimeToHireCompareDays <= 3650
+        && data.activeHeadcount is int && data.activeHeadcount >= 0 && data.activeHeadcount <= 100000
+        && data.activeHeadcountCompare is int && data.activeHeadcountCompare >= 0 && data.activeHeadcountCompare <= 100000
+        && data.joiners is int && data.joiners >= 0 && data.joiners <= 10000
+        && data.exits is int && data.exits >= 0 && data.exits <= 10000
+        && data.joinersCompare is int && data.joinersCompare >= 0 && data.joinersCompare <= 10000
+        && data.exitsCompare is int && data.exitsCompare >= 0 && data.exitsCompare <= 10000
+        && data.hiringByTeam is list && data.hiringByTeam.size() <= 25
+        && (data.hiringByTeam.size() == 0 || isValidHrTeamRow(data.hiringByTeam[0]))
+        && data.candidatesByStage is list && data.candidatesByStage.size() <= 15
+        && (data.candidatesByStage.size() == 0 || isValidHrStageRow(data.candidatesByStage[0]))
+        && data.followUps is list && data.followUps.size() <= 20
+        && (data.followUps.size() == 0 || (data.followUps[0] is string && data.followUps[0].size() >= 1 && data.followUps[0].size() <= 300))
+        && data.ownerLabel is string && data.ownerLabel.size() >= 1 && data.ownerLabel.size() <= 120
+        && data.sourceNote is string && data.sourceNote.size() >= 1 && data.sourceNote.size() <= 200
+        && data.status is string && data.status in ['draft', 'published', 'archived']
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessMetricItem(item) {
+      return item is map
+        && item.keys().hasAll(['key', 'label', 'value', 'unit'])
+        && item.keys().hasOnly(['key', 'label', 'value', 'unit'])
+        && item.key is string && item.key.size() >= 1 && item.key.size() <= 40
+        && item.label is string && item.label.size() >= 1 && item.label.size() <= 100
+        && item.value is number && item.value >= -1000000000000 && item.value <= 1000000000000
+        && item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 32;
+    }
+
+    function isValidBusinessSnapshot(data) {
+      return data.keys().hasAll([
+          'domain', 'periodKey', 'periodLabel', 'sourceType', 'headline',
+          'metrics', 'highlights', 'notes', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'domain', 'periodKey', 'periodLabel', 'sourceType', 'headline',
+          'metrics', 'highlights', 'notes', 'status', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.domain is string && data.domain in ['sales', 'marketing', 'overview']
+        && data.periodKey is string && data.periodKey.size() >= 4 && data.periodKey.size() <= 32
+        && data.periodKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 120
+        && data.sourceType is string && data.sourceType in ['historical_baseline', 'live_sync', 'manual_checkpoint']
+        && data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 200
+        && data.metrics is list && data.metrics.size() <= 25
+        && (data.metrics.size() == 0 || isValidBusinessMetricItem(data.metrics[0]))
+        && data.highlights is list && data.highlights.size() <= 15
+        && (data.highlights.size() == 0 || (data.highlights[0] is string && data.highlights[0].size() >= 1 && data.highlights[0].size() <= 250))
+        && data.notes is string && data.notes.size() <= 500
+        && data.status is string && data.status in ['active', 'locked']
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistoricalImport(data) {
+      return data.keys().hasAll([
+          'datasetKey', 'category', 'title', 'sourceFile', 'reportingPeriod',
+          'dataStatus', 'recordCount', 'metrics', 'discrepancies', 'summary',
+          'status', 'ownerUid', 'importedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'datasetKey', 'category', 'title', 'sourceFile', 'reportingPeriod',
+          'dataStatus', 'recordCount', 'metrics', 'discrepancies', 'summary',
+          'status', 'ownerUid', 'importedAt', 'updatedAt'
+        ])
+        && data.datasetKey is string && data.datasetKey.size() >= 2 && data.datasetKey.size() <= 64
+        && data.datasetKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.category is string && data.category in [
+          'sales_report', 'marketing_rca', 'outbound_calls', 'mandate_pipeline',
+          'follow_up_themes', 'social_benchmark', 'discrepancies'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.sourceFile is string && data.sourceFile.size() >= 1 && data.sourceFile.size() <= 200
+        && data.reportingPeriod is string && data.reportingPeriod.size() >= 1 && data.reportingPeriod.size() <= 120
+        && data.dataStatus is string && data.dataStatus in ['verified', 'historical', 'incomplete']
+        && data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1000000
+        && data.metrics is list && data.metrics.size() <= 25
+        && (data.metrics.size() == 0 || isValidBusinessMetricItem(data.metrics[0]))
+        && data.discrepancies is list && data.discrepancies.size() <= 15
+        && (data.discrepancies.size() == 0 || (data.discrepancies[0] is string && data.discrepancies[0].size() >= 1 && data.discrepancies[0].size() <= 300))
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.status is string && data.status in ['active', 'locked']
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.importedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCrmOperationalRecord(data) {
+      return data.keys().hasAll([
+          'sourceSystem', 'sourceRecordId', 'recordKind', 'dataOrigin', 'stage',
+          'owner', 'sourceChannel', 'campaignName', 'microMarket', 'qualified',
+          'siteVisitStatus', 'dealValueInr', 'reportingDate', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sourceSystem', 'sourceRecordId', 'recordKind', 'dataOrigin', 'stage',
+          'owner', 'sourceChannel', 'campaignName', 'microMarket', 'qualified',
+          'siteVisitStatus', 'dealValueInr', 'reportingDate', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.sourceSystem is string && data.sourceSystem in ['ZCRM', 'M365_EXCEL', 'HISTORICAL']
+        && data.sourceRecordId is string && data.sourceRecordId.size() >= 1 && data.sourceRecordId.size() <= 120
+        && data.sourceRecordId.matches('^[a-zA-Z0-9_\\-:.]+$')
+        && data.recordKind is string && data.recordKind in ['lead', 'deal', 'site_visit', 'mandate', 'closure']
+        && data.dataOrigin is string && data.dataOrigin in ['live', 'historical']
+        && data.stage is string && data.stage.size() >= 1 && data.stage.size() <= 64
+        && data.owner is string && data.owner.size() >= 1 && data.owner.size() <= 80
+        && data.sourceChannel is string && data.sourceChannel.size() >= 1 && data.sourceChannel.size() <= 80
+        && data.campaignName is string && data.campaignName.size() <= 140
+        && data.microMarket is string && data.microMarket.size() >= 1 && data.microMarket.size() <= 80
+        && data.qualified is bool
+        && data.siteVisitStatus is string && data.siteVisitStatus in ['none', 'scheduled', 'completed']
+        && data.dealValueInr is number && data.dealValueInr >= 0 && data.dealValueInr <= 100000000000
+        && data.reportingDate is string && data.reportingDate.size() >= 4 && data.reportingDate.size() <= 32
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketingCampaignRecord(data) {
+      return data.keys().hasAll([
+          'sourceCampaignId', 'campaignName', 'platform', 'dataOrigin', 'reportingPeriod',
+          'spendInr', 'impressions', 'clicks', 'leads', 'qualifiedLeads', 'siteVisits',
+          'bookings', 'attributionStatus', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sourceCampaignId', 'campaignName', 'platform', 'dataOrigin', 'reportingPeriod',
+          'spendInr', 'impressions', 'clicks', 'leads', 'qualifiedLeads', 'siteVisits',
+          'bookings', 'attributionStatus', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.sourceCampaignId is string && data.sourceCampaignId.size() >= 1 && data.sourceCampaignId.size() <= 120
+        && data.campaignName is string && data.campaignName.size() >= 1 && data.campaignName.size() <= 160
+        && data.platform is string && data.platform in ['Meta', 'Google Ads', 'LinkedIn', 'Organic', 'Direct', 'WhatsApp']
+        && data.dataOrigin is string && data.dataOrigin in ['live', 'historical']
+        && data.reportingPeriod is string && data.reportingPeriod.size() >= 1 && data.reportingPeriod.size() <= 80
+        && data.spendInr is number && data.spendInr >= 0 && data.spendInr <= 10000000000
+        && data.impressions is int && data.impressions >= 0 && data.impressions <= 1000000000
+        && data.clicks is int && data.clicks >= 0 && data.clicks <= 1000000000
+        && data.leads is int && data.leads >= 0 && data.leads <= 1000000
+        && data.qualifiedLeads is int && data.qualifiedLeads >= 0 && data.qualifiedLeads <= 1000000
+        && data.siteVisits is int && data.siteVisits >= 0 && data.siteVisits <= 1000000
+        && data.bookings is int && data.bookings >= 0 && data.bookings <= 1000000
+        && data.attributionStatus is string && data.attributionStatus in ['verified', 'partial', 'unlinked']
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIntegrationAuditRecord(data) {
+      return data.keys().hasAll([
+          'sourceCode', 'sourceName', 'connectionStatus', 'dataStatus',
+          'recordsRetrieved', 'missingFieldsCount', 'missingRequirements',
+          'auditSummary', 'ownerUid', 'lastSuccessfulSyncAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sourceCode', 'sourceName', 'connectionStatus', 'dataStatus',
+          'recordsRetrieved', 'missingFieldsCount', 'missingRequirements',
+          'auditSummary', 'ownerUid', 'lastSuccessfulSyncAt', 'createdAt', 'updatedAt'
+        ])
+        && data.sourceCode is string && data.sourceCode.size() >= 2 && data.sourceCode.size() <= 24
+        && data.sourceCode.matches('^[A-Z0-9_]+$')
+        && data.sourceName is string && data.sourceName.size() >= 1 && data.sourceName.size() <= 100
+        && data.connectionStatus is string && data.connectionStatus in ['connected', 'pending', 'error', 'mock']
+        && data.dataStatus is string && data.dataStatus in ['verified', 'historical', 'incomplete', 'pending', 'unavailable']
+        && data.recordsRetrieved is int && data.recordsRetrieved >= 0 && data.recordsRetrieved <= 10000000
+        && data.missingFieldsCount is int && data.missingFieldsCount >= 0 && data.missingFieldsCount <= 1000
+        && data.missingRequirements is list && data.missingRequirements.size() <= 20
+        && (data.missingRequirements.size() == 0 || (data.missingRequirements[0] is string && data.missingRequirements[0].size() >= 1 && data.missingRequirements[0].size() <= 120))
+        && data.auditSummary is string && data.auditSummary.size() >= 1 && data.auditSummary.size() <= 400
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.lastSuccessfulSyncAt is string && data.lastSuccessfulSyncAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ─── Collection Rules ────────────────────────────────────────────────────
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
@@ -128,7 +377,7 @@ service cloud.firestore {
 
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
-      allow list: if isAdmin();
+      allow list: if isBootstrappedAdmin();
       allow create: if isAdmin()
         && isValidId(adminId)
         && isValidAdminMarker(incoming())
@@ -139,7 +388,7 @@ service cloud.firestore {
 
     match /annotations/{annotationId} {
       allow get: if isSignedIn() && isValidId(annotationId) && (existing().authorUid == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.authorUid == request.auth.uid || isBootstrappedAdmin());
       allow create: if isSignedIn()
         && isValidId(annotationId)
         && isValidAnnotation(incoming())
@@ -165,7 +414,7 @@ service cloud.firestore {
 
     match /workbooks/{workbookId} {
       allow get: if isSignedIn() && isValidId(workbookId) && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
       allow create: if isSignedIn()
         && isValidId(workbookId)
         && isValidWorkbookSource(incoming())
@@ -188,7 +437,7 @@ service cloud.firestore {
 
     match /workbookRecords/{recordId} {
       allow get: if isSignedIn() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
       allow create: if isSignedIn()
         && isValidId(recordId)
         && isValidWorkbookRecord(incoming())
@@ -210,6 +459,190 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['rowHash', 'summary', 'updatedAt']))
         );
       allow delete: if isSignedIn() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /hrSnapshots/{snapshotId} {
+      allow get: if isSignedIn() && isValidId(snapshotId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidHrSnapshot(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status in ['draft', 'published']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidHrSnapshot(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().periodKey == existing().periodKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && existing().status != 'archived'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'periodLabel', 'compareLabel',
+                'openPositions', 'openPositionsCompare',
+                'positionsFilled', 'positionsFilledCompare',
+                'activeCandidates', 'activeCandidatesCompare',
+                'medianTimeToHireDays', 'medianTimeToHireTargetDays', 'medianTimeToHireCompareDays',
+                'activeHeadcount', 'activeHeadcountCompare',
+                'joiners', 'exits', 'joinersCompare', 'exitsCompare',
+                'hiringByTeam', 'candidatesByStage', 'followUps',
+                'ownerLabel', 'sourceNote', 'status', 'updatedAt'
+              ])
+            ))
+        );
+      allow delete: if isSignedIn() && isValidId(snapshotId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /businessSnapshots/{snapshotId} {
+      allow get: if isSignedIn() && isValidId(snapshotId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidBusinessSnapshot(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(snapshotId)
+        && isValidBusinessSnapshot(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().domain == existing().domain
+        && incoming().periodKey == existing().periodKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && existing().status != 'locked'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'periodLabel', 'sourceType', 'headline', 'metrics', 'highlights', 'notes', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isSignedIn() && isValidId(snapshotId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /historicalImports/{importId} {
+      allow get: if isSignedIn() && isValidId(importId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(importId)
+        && isValidHistoricalImport(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status in ['active', 'locked']
+        && incoming().importedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(importId)
+        && isValidHistoricalImport(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().datasetKey == existing().datasetKey
+        && incoming().category == existing().category
+        && incoming().sourceFile == existing().sourceFile
+        && incoming().importedAt == existing().importedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && existing().status != 'locked'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'reportingPeriod', 'dataStatus', 'recordCount', 'metrics', 'discrepancies', 'summary', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(importId);
+    }
+
+    match /crmRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(recordId)
+        && isValidCrmOperationalRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(recordId)
+        && isValidCrmOperationalRecord(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().sourceSystem == existing().sourceSystem
+        && incoming().sourceRecordId == existing().sourceRecordId
+        && incoming().dataOrigin == existing().dataOrigin
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && existing().dataOrigin != 'historical'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'recordKind', 'stage', 'owner', 'sourceChannel', 'campaignName', 'microMarket',
+              'qualified', 'siteVisitStatus', 'dealValueInr', 'reportingDate', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    match /marketingCampaigns/{campaignId} {
+      allow get: if isSignedIn() && isValidId(campaignId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(campaignId)
+        && isValidMarketingCampaignRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(campaignId)
+        && isValidMarketingCampaignRecord(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().sourceCampaignId == existing().sourceCampaignId
+        && incoming().platform == existing().platform
+        && incoming().dataOrigin == existing().dataOrigin
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && existing().dataOrigin != 'historical'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'campaignName', 'reportingPeriod', 'spendInr', 'impressions', 'clicks',
+              'leads', 'qualifiedLeads', 'siteVisits', 'bookings', 'attributionStatus', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    match /integrationAudits/{auditId} {
+      allow get: if isSignedIn() && isValidId(auditId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isSignedIn()
+        && isValidId(auditId)
+        && isValidIntegrationAuditRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(auditId)
+        && isValidIntegrationAuditRecord(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().sourceCode == existing().sourceCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'sourceName', 'connectionStatus', 'dataStatus', 'recordsRetrieved',
+              'missingFieldsCount', 'missingRequirements', 'auditSummary', 'lastSuccessfulSyncAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(auditId);
     }
   }
 }

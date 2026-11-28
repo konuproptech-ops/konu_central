@@ -208,13 +208,17 @@ export function suggestColumnMapping(
   const usedHeaders = new Set<string>();
 
   for (const rule of HEADER_PATTERNS) {
-    for (const h of headers) {
-      if (usedHeaders.has(h)) continue;
-      if (rule.patterns.some((rx) => rx.test(h))) {
-        mapping[rule.field] = h;
-        usedHeaders.add(h);
+    let matchedHeader: string | null = null;
+    for (const rx of rule.patterns) {
+      const found = headers.find((h) => !usedHeaders.has(h) && rx.test(h));
+      if (found) {
+        matchedHeader = found;
         break;
       }
+    }
+    if (matchedHeader) {
+      mapping[rule.field] = matchedHeader;
+      usedHeaders.add(matchedHeader);
     }
   }
   return mapping;
@@ -531,19 +535,64 @@ export async function readWorkbookNormalizedRecords(
         .digest("hex")
         .slice(0, 24);
 
-      const statusRaw = cellToString(getCell(row, "status")) || null;
+      const sheetLower = sheet.name.toLowerCase();
+      const isSiteVisitSheet = /site.?visit/i.test(sheet.name);
+      const isClosureSheet = /closure|closed|booking/i.test(sheet.name);
+      const isMandateSheet = /mandate/i.test(sheet.name);
+      const isCallingSheet = /calling/i.test(sheet.name);
+
+      const rawStatusCell = cellToString(getCell(row, "status")) || null;
+      const statusRaw =
+        rawStatusCell ||
+        (isClosureSheet ? "Closed Won" : isMandateSheet ? "Mandate Signed" : null);
+
       const qualifiedRaw = parseBoolCell(getCell(row, "qualified"));
       const qualified =
         qualifiedRaw !== null
           ? qualifiedRaw
-          : statusRaw
-            ? /qualif|visit|negot|won|booked/i.test(statusRaw)
-            : null;
+          : isClosureSheet || isMandateSheet
+            ? true
+            : statusRaw
+              ? /qualif|visit|negot|won|booked|active|warm|hot|mandate|signed|closed/i.test(statusRaw) &&
+                !/not\s+signed|not\s+interested|unqualified|cold|junk|lost|drop/i.test(statusRaw)
+              : null;
+
+      // Support both explicit date cells AND status/count markers in Site Visit columns
+      const svSchedRaw = getCell(row, "siteVisitScheduledDate");
+      const svCompRaw = getCell(row, "siteVisitCompletedDate");
+      const svYtcIdx = headerIndex.get("site visit ytc");
+      const svYtcRaw = svYtcIdx !== undefined ? row[svYtcIdx] : undefined;
+
+      const isPositiveMarker = (v: unknown) => {
+        const s = cellToString(v).toLowerCase();
+        if (!s || ["0", "no", "n", "na", "n/a", "-", "nil", "none", "false"].includes(s)) return false;
+        return true;
+      };
+
+      const svCompDate =
+        excelSerialOrStringToIso(svCompRaw) ||
+        (isSiteVisitSheet &&
+        isPositiveMarker(svCompRaw) &&
+        !/ytc|pending|cancel|no|not/i.test(cellToString(svCompRaw))
+          ? syncedAt
+          : null);
+
+      const svSchedDate =
+        excelSerialOrStringToIso(svSchedRaw) ||
+        (isSiteVisitSheet && (isPositiveMarker(svSchedRaw) || isPositiveMarker(svYtcRaw))
+          ? syncedAt
+          : svCompDate);
 
       const sheetCategory: ExcelWorkbookCategory =
-        wb.category === "active_leads" && /site.?visit/i.test(sheet.name)
+        wb.category === "active_leads" && isSiteVisitSheet
           ? "site_visits"
           : wb.category;
+
+      // Skip summary / blank label rows on operational tabs
+      const fullNameVal = cellToString(getCell(row, "fullName")) || null;
+      if (!fullNameVal && !phoneRaw && !emailRaw && !statusRaw && !isCallingSheet && !sheetLower.includes("target")) {
+        continue;
+      }
 
       records.push({
         recordKey,
@@ -556,7 +605,7 @@ export async function readWorkbookNormalizedRecords(
         rowHash,
         category: sheetCategory,
         createdAt: excelSerialOrStringToIso(getCell(row, "createdAt")),
-        fullName: cellToString(getCell(row, "fullName")) || null,
+        fullName: fullNameVal,
         phone: phoneRaw,
         email: emailRaw,
         owner: cellToString(getCell(row, "owner")) || null,
@@ -567,8 +616,8 @@ export async function readWorkbookNormalizedRecords(
         serviceInterest: cellToString(getCell(row, "serviceInterest")) || null,
         status: statusRaw,
         qualified,
-        siteVisitScheduledDate: excelSerialOrStringToIso(getCell(row, "siteVisitScheduledDate")),
-        siteVisitCompletedDate: excelSerialOrStringToIso(getCell(row, "siteVisitCompletedDate")),
+        siteVisitScheduledDate: svSchedDate,
+        siteVisitCompletedDate: svCompDate,
         spend: parseNumberCell(getCell(row, "spend")),
         leadsCount: parseNumberCell(getCell(row, "leadsCount")),
         metricId: cellToString(getCell(row, "metricId")).toUpperCase() || null,

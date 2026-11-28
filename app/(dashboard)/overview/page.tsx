@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import KPIGrid from "@/components/kpi/KPIGrid";
 import LeadTrendChart from "@/components/charts/LeadTrendChart";
@@ -11,13 +11,31 @@ import PageHeader from "@/components/shared/PageHeader";
 import SectionLabel from "@/components/shared/SectionLabel";
 import StatusPill from "@/components/shared/StatusPill";
 import { useDashboardData } from "@/lib/hooks/useDashboardData";
+import { useFirebaseAuth } from "@/components/firebase/FirebaseProvider";
+import { DEFAULT_HR_BASELINE, type HrSnapshotData } from "@/lib/data/hrBaseline";
+import { loadLocalHrSnapshots, subscribeHrSnapshots } from "@/lib/firebase/snapshots";
 import { ChevronDown, RefreshCw } from "lucide-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
 
 export default function OverviewPage() {
   const { data, loading, reload } = useDashboardData();
+  const { user, authReady } = useFirebaseAuth();
   const [syncing, setSyncing] = useState(false);
   const [showSecondary, setShowSecondary] = useState(false);
+  const [latestHr, setLatestHr] = useState<HrSnapshotData>(DEFAULT_HR_BASELINE);
+
+  useEffect(() => {
+    const cached = loadLocalHrSnapshots();
+    if (cached.length > 0) setLatestHr(cached[0]);
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) return;
+    const unsub = subscribeHrSnapshots(user, (items) => {
+      if (items.length > 0) setLatestHr(items[0]);
+    });
+    return () => unsub();
+  }, [authReady, user]);
 
   const handleForceSync = async () => {
     setSyncing(true);
@@ -61,11 +79,14 @@ export default function OverviewPage() {
       <Panel>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-text-primary">
-              Sales &amp; Advertising Performance Summary
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold text-text-primary">
+                Historical Baseline Summary (Aug–Nov 2026)
+              </p>
+              <StatusPill variant="blue" dot={false}>Historical</StatusPill>
+            </div>
             <p className="text-xs sm:text-sm text-text-secondary mt-0.5 tabular-nums">
-              153 enquiries · ₹10.6L expected net commission · ₹77,809 Meta ad spend · 233 property leads
+              153 enquiries · ₹10.6L expected net commission · ₹77,809 Meta ad spend · {latestHr.activeHeadcount} active headcount ({latestHr.openPositions} open roles)
             </p>
           </div>
           <div className="flex items-center gap-4 flex-shrink-0">
@@ -81,14 +102,81 @@ export default function OverviewPage() {
             >
               Ads Baseline →
             </Link>
+            <Link
+              href="/hr"
+              className="text-sm font-semibold text-accent hover:underline whitespace-nowrap"
+            >
+              HR →
+            </Link>
           </div>
         </div>
       </Panel>
 
+      {/* Value & Revenue Clarity Strip — Never mixes property value, commission, bookings, invoices, or cash */}
+      <section>
+        <SectionLabel description="Financial metrics are strictly separated so transaction value is never mistaken for collected cash">
+          Value &amp; Revenue Clarity
+        </SectionLabel>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="panel p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-text-secondary">Accepted Property Value</p>
+              <StatusPill variant="blue" dot={false}>Historical</StatusPill>
+            </div>
+            <p className="text-xl font-bold text-text-primary tabular-nums mt-2">₹80.0L</p>
+            <p className="text-[11px] text-text-tertiary mt-1">Client property price · Not KONU revenue</p>
+          </div>
+
+          <div className="panel p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-text-secondary">Expected Net Commission</p>
+              <StatusPill variant="blue" dot={false}>Historical</StatusPill>
+            </div>
+            <p className="text-xl font-bold text-rag-green tabular-nums mt-2">₹10.6L</p>
+            <p className="text-[11px] text-text-tertiary mt-1">₹1.6L dated (0–3m) · ₹9.0L undated</p>
+          </div>
+
+          <div className="panel p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-text-secondary">Confirmed Bookings</p>
+              <StatusPill variant={data?.kpis["S-08"]?.value != null ? "green" : "amber"} dot={false}>
+                {data?.kpis["S-08"]?.value != null ? "Live" : "Incomplete"}
+              </StatusPill>
+            </div>
+            <p className="text-xl font-bold text-text-primary tabular-nums mt-2">
+              {data?.kpis["S-08"]?.value != null
+                ? `₹${(data.kpis["S-08"].value / 100000).toFixed(1)}L`
+                : "Not Available"}
+            </p>
+            <p className="text-[11px] text-text-tertiary mt-1">
+              {data?.kpis["S-08"]?.missingReason || "Closed Won deal value in Zoho CRM"}
+            </p>
+          </div>
+
+          <div className="panel p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-text-secondary">Invoiced Revenue</p>
+              <StatusPill variant="pending" dot={false}>Pending</StatusPill>
+            </div>
+            <p className="text-xl font-bold text-text-tertiary tabular-nums mt-2">Not Available</p>
+            <p className="text-[11px] text-text-tertiary mt-1">Connect Zoho Books to pull invoices</p>
+          </div>
+
+          <div className="panel p-4">
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs font-medium text-text-secondary">Cash Collected</p>
+              <StatusPill variant="pending" dot={false}>Pending</StatusPill>
+            </div>
+            <p className="text-xl font-bold text-text-tertiary tabular-nums mt-2">Not Available</p>
+            <p className="text-[11px] text-text-tertiary mt-1">Connect Zoho Books to track receipts</p>
+          </div>
+        </div>
+      </section>
+
       {/* Tier-1 Executive KPIs (3x2 spacious grid) */}
       <section>
-        <SectionLabel description="Select any card to inspect formula, breakdown, records & CEO notes">
-          Core Performance
+        <SectionLabel description="Click any card to inspect its definition, source breakdown, records & executive notes">
+          Core Live Performance
         </SectionLabel>
         {data ? (
           <KPIGrid
@@ -110,18 +198,18 @@ export default function OverviewPage() {
         <>
           {/* Trends */}
           <section>
-            <SectionLabel>Lead Volume &amp; Channel Mix</SectionLabel>
+            <SectionLabel>Enquiry Volume &amp; Channel Mix</SectionLabel>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               <Panel
                 className="lg:col-span-2"
-                title="Lead intake"
-                subtitle="New leads vs qualified leads in selected window"
+                title="Enquiry trend"
+                subtitle="New enquiries vs genuinely interested customers in selected window"
               >
                 <LeadTrendChart data={data.leadTrend} />
               </Panel>
               <Panel
-                title="Leads by source"
-                subtitle="Missing UTMs kept separate as Unattributed"
+                title="Enquiries by channel"
+                subtitle="Enquiries without tracking tags stay clearly labeled Unattributed"
               >
                 <SourceDonutChart data={data.spendByPlatform} />
               </Panel>
@@ -131,8 +219,8 @@ export default function OverviewPage() {
           {/* Funnel Snapshot */}
           <section>
             <Panel
-              title="Cohort funnel snapshot"
-              subtitle="End-to-end lead conversion progression"
+              title="Customer journey funnel"
+              subtitle="End-to-end progression from enquiry to confirmed booking"
             >
               {data.funnelCohorts[0] && <CohortFunnelChart cohort={data.funnelCohorts[0]} showDropOff />}
             </Panel>
@@ -141,19 +229,19 @@ export default function OverviewPage() {
           {/* Collapsible Operational KPIs */}
           <section>
             <SectionLabel
-              description="Supporting velocity, hygiene, and channel efficiency indicators"
+              description="Response speed, qualification quality, follow-up discipline, and channel efficiency"
               action={
                 <button
                   type="button"
                   onClick={() => setShowSecondary((v) => !v)}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
                 >
-                  <span>{showSecondary ? "Hide details" : "Show 8 metrics"}</span>
+                  <span>{showSecondary ? "Hide details" : "Show 8 supporting metrics"}</span>
                   <ChevronDown className={cn("w-3.5 h-3.5 transition-transform duration-150", showSecondary ? "rotate-180" : "")} />
                 </button>
               }
             >
-              Operational &amp; Diagnostic Metrics
+              Supporting Sales &amp; Marketing Metrics
             </SectionLabel>
             {showSecondary && (
               <div className="animate-fade-in">
@@ -167,44 +255,50 @@ export default function OverviewPage() {
             )}
           </section>
 
-          {/* Quiet Data Source Health Strip */}
+          {/* Honest Data Source Readiness Strip */}
           <section>
             <Panel
-              title="Connected sources"
-              subtitle="System health across active Sales & Marketing integrations"
+              title="Connected sources &amp; actual data readiness"
+              subtitle="Shows whether usable data is actually being retrieved — not just API connectivity"
               action={
                 <Link href="/data-trust" className="text-xs font-medium text-accent hover:underline">
-                  Data Trust Center →
+                  Full Audit &amp; Firebase DB →
                 </Link>
               }
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
-                {data.sources.map((s) => (
-                  <div
-                    key={s.code}
-                    className="flex items-center justify-between gap-3 py-1.5 border-b border-surface-divider last:border-0 sm:last:border-b"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-text-primary truncate">{s.name}</p>
-                      <p className="text-2xs text-text-tertiary">
-                        {s.feedClass === "A1"
-                          ? "Automatic Primary Sync (A1)"
-                          : s.feedClass === "A2"
-                            ? "Automatic Channel Sync (A2)"
-                            : "Team Excel Sync (S)"}
-                      </p>
-                    </div>
-                    <StatusPill
-                      variant={
-                        s.status === "connected" ? "green" :
-                        s.status === "error"     ? "red" :
-                        s.status === "mock"      ? "amber" : "pending"
-                      }
+                {data.sources.map((s) => {
+                  const dataStatus = s.dataStatus || (s.status === "connected" ? "verified" : "pending");
+                  return (
+                    <div
+                      key={s.code}
+                      className="flex items-start justify-between gap-3 py-2 border-b border-surface-divider last:border-0 sm:last:border-b"
                     >
-                      {s.status}
-                    </StatusPill>
-                  </div>
-                ))}
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-text-primary truncate">{s.name}</p>
+                        <p className="text-[11px] text-text-tertiary mt-0.5 line-clamp-2">
+                          {s.retrievalSummary || "Checking data retrieval…"}
+                        </p>
+                      </div>
+                      <StatusPill
+                        variant={
+                          dataStatus === "verified"   ? "green" :
+                          dataStatus === "incomplete" ? "amber" :
+                          dataStatus === "unavailable" ? "red" : "pending"
+                        }
+                        className="flex-shrink-0 mt-0.5"
+                      >
+                        {dataStatus === "verified"
+                          ? "Verified"
+                          : dataStatus === "incomplete"
+                            ? "Incomplete"
+                            : dataStatus === "unavailable"
+                              ? "Unavailable"
+                              : "Pending"}
+                      </StatusPill>
+                    </div>
+                  );
+                })}
               </div>
             </Panel>
           </section>

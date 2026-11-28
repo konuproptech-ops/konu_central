@@ -210,6 +210,9 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
               )}
             </div>
             <h2 className="text-lg font-semibold text-text-primary tracking-tight">{d.label}</h2>
+            {d.businessMeaning && (
+              <p className="text-xs text-text-secondary mt-1">{d.businessMeaning}</p>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -247,6 +250,13 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
         <div className="px-6 py-5 space-y-6 overflow-y-auto flex-1">
           {tab === "overview" && (
             <>
+              {val == null && kpiData?.missingReason && (
+                <div className="rounded-lg border border-rag-amberBdr bg-rag-amberBg/60 px-4 py-3 text-xs text-text-secondary">
+                  <p className="font-semibold text-rag-amber">Why this metric is currently Not Available</p>
+                  <p className="mt-0.5">{kpiData.missingReason}</p>
+                </div>
+              )}
+
               {/* Key Stats Row */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[

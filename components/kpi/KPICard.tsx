@@ -5,9 +5,8 @@ import { cn, formatNumber, calcChangePercent } from "@/lib/utils";
 import { getDefinition } from "@/lib/kpi/definitions";
 import RAGBadge from "./RAGBadge";
 import DiagnosticLabel from "@/components/shared/DiagnosticLabel";
-import NoDataState from "@/components/shared/NoDataState";
 import KPIDefinitionModal from "./KPIDefinitionModal";
-import type { KPIValue, RAGStatus } from "@/types";
+import type { DataOriginStatus, KPIValue, RAGStatus } from "@/types";
 import { LineChart, Line, ResponsiveContainer } from "recharts";
 
 interface Props {
@@ -22,6 +21,15 @@ interface Props {
   className?: string;
   size?: "sm" | "md";
 }
+
+const ORIGIN_BADGE: Record<DataOriginStatus, { label: string; tone: string }> = {
+  verified:    { label: "Live",       tone: "bg-rag-greenBg text-rag-green border-rag-greenBdr" },
+  historical:  { label: "Historical", tone: "bg-sky-50 text-sky-700 border-sky-200" },
+  calculated:  { label: "Calculated", tone: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  incomplete:  { label: "Incomplete", tone: "bg-rag-amberBg text-rag-amber border-rag-amberBdr" },
+  pending:     { label: "Pending",    tone: "bg-surface-muted text-text-tertiary border-surface-border" },
+  unavailable: { label: "Missing",    tone: "bg-surface-muted text-text-tertiary border-surface-border" },
+};
 
 export default function KPICard({
   parameterId, value, previousValue, kpiData, trend,
@@ -43,6 +51,10 @@ export default function KPICard({
     ragStatus === "green" ? "#15803D" :
     ragStatus === "red"   ? "#B91C1C" : "#B45309";
 
+  const originStatus: DataOriginStatus | null =
+    kpiData?.dataStatus ||
+    (value == null ? "unavailable" : isMockData === false ? "verified" : null);
+
   return (
     <>
       <button
@@ -52,10 +64,10 @@ export default function KPICard({
           className,
         )}
         onClick={() => setShowDef(true)}
-        title="View formula, breakdown, records & CEO notes"
+        title="View formula, breakdown, records & executive notes"
       >
-        {/* Top: Metric Label + Status */}
-        <div className="flex items-start justify-between gap-3 w-full">
+        {/* Top: Metric Label + Meaning + Status */}
+        <div className="flex items-start justify-between gap-2.5 w-full">
           <div className="min-w-0">
             <span className="text-sm font-semibold text-text-primary leading-snug block">
               {def.label}
@@ -65,13 +77,28 @@ export default function KPICard({
                 </span>
               )}
             </span>
+            {def.businessMeaning && (
+              <span className="text-[11px] text-text-tertiary leading-snug block mt-0.5 line-clamp-2">
+                {def.businessMeaning}
+              </span>
+            )}
           </div>
           <RAGBadge status={ragStatus} className="flex-shrink-0 mt-0.5" />
         </div>
 
-        {/* Middle: Hero Number + Sparkline */}
+        {/* Middle: Hero Number OR Explicit Missing-Data State (NEVER zero) */}
         {value == null ? (
-          <NoDataState size="sm" />
+          <div className={cn("w-full", size === "md" ? "mt-4" : "mt-3")}>
+            <p className={cn("font-semibold text-text-tertiary leading-none", size === "md" ? "text-lg" : "text-base")}>
+              Not Available
+            </p>
+            <p className="text-[11px] text-text-tertiary mt-1.5 leading-snug line-clamp-2">
+              {kpiData?.missingReason ||
+                (kpiData?.sourceLabel
+                  ? `Waiting for complete data from ${kpiData.sourceLabel}`
+                  : "Not recorded by connected sources yet")}
+            </p>
+          </div>
         ) : (
           <div className={cn("flex items-end justify-between gap-3 w-full", size === "md" ? "mt-4" : "mt-3")}>
             <div className="min-w-0">
@@ -82,7 +109,7 @@ export default function KPICard({
                 {formatNumber(value, def.unit)}
               </div>
 
-              <div className="flex items-center gap-2 mt-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 mt-2 text-xs">
                 {change != null ? (
                   <span className={cn(
                     "inline-flex items-center gap-1 font-medium tabular-nums",
@@ -95,13 +122,23 @@ export default function KPICard({
                     {change >= 0 ? "+" : ""}{change.toFixed(1)}%
                   </span>
                 ) : (
-                  <span className="text-text-tertiary">—</span>
+                  <span className="text-text-tertiary text-[11px]">
+                    {kpiData?.sourceLabel || "Current window"}
+                  </span>
                 )}
-                <span className="text-text-tertiary font-normal">vs prior period</span>
-                <span className="ml-1 font-mono text-[10px] text-text-tertiary/70 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {def.id}
-                  {isMockData === false ? " · Live" : ""}
-                </span>
+                {change != null && (
+                  <span className="text-text-tertiary font-normal">vs prior</span>
+                )}
+                {originStatus && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center px-1.5 py-0.5 rounded border text-[10px] font-medium leading-none",
+                      ORIGIN_BADGE[originStatus].tone,
+                    )}
+                  >
+                    {ORIGIN_BADGE[originStatus].label}
+                  </span>
+                )}
               </div>
             </div>
 

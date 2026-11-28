@@ -16,9 +16,18 @@ export type Direction = "higher-better" | "lower-better" | "on-pace";
 export type AttributionModel = "first-touch" | "last-touch" | "linear";
 export type DataMode = "auto" | "demo" | "live-only";
 
+export type DataOriginStatus =
+  | "verified"
+  | "historical"
+  | "calculated"
+  | "incomplete"
+  | "pending"
+  | "unavailable";
+
 export interface KPIDefinition {
   id: string;             // e.g. "S-01"
   label: string;
+  businessMeaning?: string;
   formula: string;
   numeratorLabel?: string;
   denominatorLabel?: string;
@@ -63,6 +72,8 @@ export interface KPIValue {
   asOf: string | null;      // ISO timestamp
   isMockData: boolean;
   sourceLabel?: string;
+  dataStatus?: DataOriginStatus;
+  missingReason?: string | null;
   breakdown?: {
     bySource: KPIBreakdownItem[];
     byMarket: KPIBreakdownItem[];
@@ -248,6 +259,8 @@ export interface DataSource {
   code: string;
   name: string;
   status: ConnectionStatus;
+  dataStatus?: Exclude<DataOriginStatus, "calculated">;
+  retrievalSummary?: string;
   lastSync: string | null;
   feedClass: FeedClass;
   wave: number;

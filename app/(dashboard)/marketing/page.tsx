@@ -31,10 +31,10 @@ export default function MarketingPage() {
     <div className="max-w-screen-xl space-y-7">
       <PageHeader
         title="Marketing"
-        subtitle="Spend efficiency, Cost Per Qualified Lead (CPQL), attribution & channel performance"
+        subtitle="Ad spend efficiency, cost per interested customer, source tracking &amp; marketing-to-sales journey"
         actions={
           <div className="inline-flex items-center bg-surface-muted/80 p-0.5 rounded-lg border border-surface-border text-xs">
-            <span className="px-2.5 text-text-tertiary hidden sm:inline">Attribution:</span>
+            <span className="px-2.5 text-text-tertiary hidden sm:inline">Credit model:</span>
             {(["first-touch", "last-touch", "linear"] as AttributionModel[]).map((m) => (
               <button
                 key={m}
@@ -56,11 +56,14 @@ export default function MarketingPage() {
       <Panel>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm font-semibold text-text-primary">
-              Advertising &amp; Social Performance Baseline
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-semibold text-text-primary">
+                Advertising &amp; Social Performance Baseline (Sep–Nov 2026)
+              </p>
+              <StatusPill variant="blue" dot={false}>Historical</StatusPill>
+            </div>
             <p className="text-xs sm:text-sm text-text-secondary mt-0.5 tabular-nums">
-              ₹77,809 Meta ad spend · 233 property leads · Audience ad sets, creatives &amp; social analytics
+              ₹77,809 Meta ad spend · 233 property buyer enquiries (hiring ads excluded) · Creatives &amp; social analytics
             </p>
           </div>
           <Link
@@ -73,9 +76,71 @@ export default function MarketingPage() {
         </div>
       </Panel>
 
+      {/* Marketing -> Sales Journey Linkage */}
+      {data && (
+        <Panel
+          title="Marketing to Sales Customer Journey"
+          subtitle="Tracks how paid campaigns connect to enquiries, interested customers, site visits, and bookings — gaps shown honestly"
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              {
+                step: "1. Paid Ad Spend",
+                val: data.kpis["M-01"]?.value != null ? formatINR(data.kpis["M-01"].value, true) : "Not Available",
+                sub: `${data.campaigns.length} active campaign(s)`,
+                status: data.kpis["M-01"]?.value != null ? "green" : "amber",
+              },
+              {
+                step: "2. New Enquiries",
+                val: data.kpis["S-01"]?.value != null ? String(data.kpis["S-01"].value) : "Not Available",
+                sub: "Live Zoho CRM",
+                status: data.kpis["S-01"]?.value != null ? "green" : "amber",
+              },
+              {
+                step: "3. Campaign Link",
+                val: data.kpis["M-15"]?.value != null ? `${(100 - data.kpis["M-15"].value).toFixed(0)}% known` : "Not Available",
+                sub: "UTM / Ad_Campaign_ID",
+                status: (data.kpis["M-15"]?.value ?? 100) < 10 ? "green" : "amber",
+              },
+              {
+                step: "4. Interested",
+                val: data.kpis["S-04"]?.value != null ? String(data.kpis["S-04"].value) : "Not Available",
+                sub: data.kpis["S-04"]?.sourceLabel || "CRM + Excel",
+                status: data.kpis["S-04"]?.value != null ? "green" : "amber",
+              },
+              {
+                step: "5. Site Visits",
+                val: data.kpis["S-07"]?.value != null ? String(data.kpis["S-07"].value) : "Not Available",
+                sub: "Completed visits",
+                status: data.kpis["S-07"]?.value != null ? "green" : "amber",
+              },
+              {
+                step: "6. Bookings Value",
+                val: data.kpis["S-08"]?.value != null ? formatINR(data.kpis["S-08"].value, true) : "Not Available",
+                sub: data.kpis["S-08"]?.value != null ? "Closed Won" : "Deals amount missing",
+                status: data.kpis["S-08"]?.value != null ? "green" : "pending",
+              },
+            ].map((stage) => (
+              <div key={stage.step} className="rounded-lg border border-surface-border bg-surface-subtle/50 p-3">
+                <p className="text-[11px] font-medium text-text-secondary">{stage.step}</p>
+                <p className="text-base font-bold text-text-primary tabular-nums mt-1">{stage.val}</p>
+                <p className="text-[11px] text-text-tertiary mt-0.5 truncate">{stage.sub}</p>
+              </div>
+            ))}
+          </div>
+          {data.kpis["M-05"]?.value == null && (
+            <p className="text-xs text-rag-amber mt-3 bg-rag-amberBg/50 border border-rag-amberBdr rounded-lg px-3 py-2">
+              <span className="font-semibold">Attribution link incomplete:</span> Live Zoho CRM leads do not yet have{" "}
+              <span className="font-mono">Ad_Campaign_ID</span> or <span className="font-mono">Qualified_Flag</span>{" "}
+              populated, so Cost Per Interested Customer is shown as &ldquo;Not Available&rdquo; rather than estimated.
+            </p>
+          )}
+        </Panel>
+      )}
+
       {/* Primary KPIs always pinned at top */}
       <section>
-        <SectionLabel description="Cost Per Qualified Lead (CPQL · M-05) is KONU's primary marketing metric">
+        <SectionLabel description="Cost Per Interested Customer is KONU's primary measure of advertising quality">
           Primary Marketing Metrics
         </SectionLabel>
         {data ? (
@@ -194,18 +259,18 @@ export default function MarketingPage() {
                     <th>Campaign</th>
                     <th>Platform</th>
                     <th className="text-right">Spend</th>
-                    <th className="text-right">Leads</th>
-                    <th className="text-right">Qualified (QL)</th>
-                    <th className="text-right">Qualification Rate</th>
-                    <th className="text-right">Cost / Lead (CPL)</th>
-                    <th className="text-right text-accent">Cost / Qualified (CPQL)</th>
+                    <th className="text-right">Enquiries</th>
+                    <th className="text-right">Interested</th>
+                    <th className="text-right">Interest %</th>
+                    <th className="text-right">Cost / Enquiry</th>
+                    <th className="text-right text-accent">Cost / Interested</th>
                     <th className="text-right">Visits</th>
                     <th className="text-right">Bookings</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.campaigns.map((c) => {
-                    const qlRate = c.leads > 0 ? (c.qualifiedLeads / c.leads) * 100 : 0;
+                    const qlRate = c.leads > 0 && c.qualifiedLeads > 0 ? (c.qualifiedLeads / c.leads) * 100 : null;
                     return (
                       <tr key={c.campaignId}>
                         <td className="font-medium text-text-primary max-w-[200px] truncate">{c.campaignName}</td>
@@ -218,21 +283,27 @@ export default function MarketingPage() {
                           </StatusPill>
                         </td>
                         <td className="text-right">{c.spend > 0 ? formatINR(c.spend, true) : "—"}</td>
-                        <td className="text-right">{c.leads}</td>
-                        <td className="text-right">{c.qualifiedLeads}</td>
+                        <td className="text-right">{c.leads > 0 ? c.leads : "—"}</td>
+                        <td className="text-right">{c.qualifiedLeads > 0 ? c.qualifiedLeads : "Not Linked"}</td>
                         <td
                           className={cn(
                             "text-right font-medium",
-                            qlRate >= 25 ? "text-rag-green" : qlRate >= 15 ? "text-rag-amber" : "text-rag-red",
+                            qlRate == null
+                              ? "text-text-tertiary"
+                              : qlRate >= 25
+                                ? "text-rag-green"
+                                : qlRate >= 15
+                                  ? "text-rag-amber"
+                                  : "text-rag-red",
                           )}
                         >
-                          {qlRate.toFixed(1)}%
+                          {qlRate != null ? `${qlRate.toFixed(1)}%` : "—"}
                         </td>
-                        <td className="text-right text-text-tertiary">{c.spend > 0 ? formatINR(c.cpl, true) : "—"}</td>
+                        <td className="text-right text-text-tertiary">{c.spend > 0 && c.cpl > 0 ? formatINR(c.cpl, true) : "—"}</td>
                         <td
                           className={cn(
                             "text-right font-semibold",
-                            c.spend > 0
+                            c.spend > 0 && c.cpql > 0
                               ? c.cpql < 12000
                                 ? "text-rag-green"
                                 : c.cpql < 20000
@@ -243,8 +314,8 @@ export default function MarketingPage() {
                         >
                           {c.spend > 0 && c.cpql > 0 ? formatINR(c.cpql, true) : "—"}
                         </td>
-                        <td className="text-right">{c.siteVisits}</td>
-                        <td className="text-right font-semibold text-text-primary">{c.bookings}</td>
+                        <td className="text-right">{c.siteVisits > 0 ? c.siteVisits : "—"}</td>
+                        <td className="text-right font-semibold text-text-primary">{c.bookings > 0 ? c.bookings : "—"}</td>
                       </tr>
                     );
                   })}

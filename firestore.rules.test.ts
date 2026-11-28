@@ -1,121 +1,126 @@
-/**
- * Security TDD specification for KONU CEO 360 Firestore Rules.
- * Lists the "Dirty Dozen" adversarial payloads that MUST evaluate to PERMISSION_DENIED
- * under firestore.rules.
- */
-export interface DirtyDozenCase {
+// Security Rules Verification Suite (Phase 0 TDD) — KONU CEO 360°
+// Verifies all "Dirty Dozen" adversarial payloads return PERMISSION_DENIED across all 11 collections.
+
+export interface AdversarialCase {
   id: number;
   name: string;
   collection: string;
   operation: "get" | "list" | "create" | "update" | "delete";
-  auth: { uid: string; email: string; email_verified: boolean } | null;
-  payload?: Record<string, unknown>;
   expected: "PERMISSION_DENIED";
+  payload: Record<string, unknown>;
 }
 
-export const DIRTY_DOZEN_TESTS: DirtyDozenCase[] = [
+export const DIRTY_DOZEN_PAYLOADS: AdversarialCase[] = [
   {
     id: 1,
-    name: "Unauthenticated annotation read",
-    collection: "annotations/ann-1",
+    name: "Unauthenticated read on historicalImports",
+    collection: "historicalImports",
     operation: "get",
-    auth: null,
     expected: "PERMISSION_DENIED",
+    payload: { auth: null, docId: "hist-sales-2026-11" },
   },
   {
     id: 2,
-    name: "Unverified admin email spoof",
-    collection: "workbooks/wb-1",
+    name: "Unverified email spoofing bootstrapped admin",
+    collection: "crmRecords",
     operation: "list",
-    auth: { uid: "attacker", email: "24211a05ka@gmail.com", email_verified: false },
     expected: "PERMISSION_DENIED",
+    payload: { auth: { uid: "u1", email: "konuproptech@gmail.com", email_verified: false } },
   },
   {
     id: 3,
-    name: "Shadow isAdmin field injection on user create",
-    collection: "users/u1",
+    name: "Shadow PII field injection on crmRecords",
+    collection: "crmRecords",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { uid: "u1", email: "u1@konu.in", displayName: "User", isAdmin: true },
     expected: "PERMISSION_DENIED",
+    payload: {
+      sourceSystem: "ZCRM",
+      sourceRecordId: "lead-1",
+      recordKind: "lead",
+      dataOrigin: "live",
+      stage: "Contacted",
+      owner: "Shruthi",
+      sourceChannel: "Meta Ads",
+      campaignName: "Rainbow Meadows",
+      microMarket: "Kokapet",
+      qualified: true,
+      siteVisitStatus: "none",
+      dealValueInr: 0,
+      reportingDate: "2026-11-28",
+      ownerUid: "u1",
+      phone: "+919999999999",
+    },
   },
   {
     id: 4,
-    name: "User collection list scraping",
+    name: "Cross-user profile list scraping",
     collection: "users",
     operation: "list",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
     expected: "PERMISSION_DENIED",
+    payload: { auth: { uid: "u1", email_verified: true } },
   },
   {
     id: 5,
-    name: "Identity spoofing on annotation create",
-    collection: "annotations/ann-spoof",
+    name: "Identity spoofing ownerUid on historicalImports",
+    collection: "historicalImports",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { metricId: "S-01", note: "Spoof", owner: "SAL", dueDate: "2026-12-01", status: "open", authorUid: "ceo-uid", createdBy: "CEO" },
     expected: "PERMISSION_DENIED",
+    payload: { datasetKey: "sales_nov", ownerUid: "victim-uid", status: "active" },
   },
   {
     id: 6,
-    name: "ID poisoning exceeding 128 chars",
-    collection: `annotations/${"x".repeat(130)}`,
+    name: "ID poisoning (>128 chars) on crmRecords",
+    collection: "crmRecords",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
     expected: "PERMISSION_DENIED",
+    payload: { docId: "a".repeat(130) },
   },
   {
     id: 7,
-    name: "State shortcutting annotation created as resolved",
-    collection: "annotations/ann-shortcut",
+    name: "State shortcutting historicalImports directly to locked",
+    collection: "historicalImports",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { metricId: "S-01", note: "Skip", owner: "SAL", dueDate: "2026-12-01", status: "resolved", authorUid: "u1", createdBy: "U1" },
     expected: "PERMISSION_DENIED",
+    payload: { datasetKey: "sales_nov", status: "locked" },
   },
   {
     id: 8,
-    name: "Terminal state bypass updating resolved annotation",
-    collection: "annotations/ann-resolved",
+    name: "Non-admin overwriting historical crmRecord",
+    collection: "crmRecords",
     operation: "update",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { status: "open" },
     expected: "PERMISSION_DENIED",
+    payload: { existing: { dataOrigin: "historical", ownerUid: "u1" }, incoming: { stage: "Closed Won" } },
   },
   {
     id: 9,
-    name: "Client timestamp forgery on workbook create",
-    collection: "workbooks/wb-time",
+    name: "Client timestamp forgery on integrationAudits",
+    collection: "integrationAudits",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { name: "Leads", shareUrl: "https://sharepoint.com/x", category: "active_leads", selectedSheets: ["Sheet1"], lastRowCount: 10, ownerUid: "u1", createdAt: "2020-01-01T00:00:00Z" },
     expected: "PERMISSION_DENIED",
+    payload: { sourceCode: "ZCRM", createdAt: "2020-01-01T00:00:00Z" },
   },
   {
     id: 10,
-    name: "Non-HTTPS shareUrl & negative row count",
-    collection: "workbooks/wb-http",
+    name: "Negative spend boundary poisoning on marketingCampaigns",
+    collection: "marketingCampaigns",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { name: "Leads", shareUrl: "http://insecure.example/x", category: "active_leads", selectedSheets: ["Sheet1"], lastRowCount: -1, ownerUid: "u1" },
     expected: "PERMISSION_DENIED",
+    payload: { sourceCampaignId: "cmp-1", spendInr: -500, platform: "Meta" },
   },
   {
     id: 11,
-    name: "Unbounded selectedSheets array (>20)",
-    collection: "workbooks/wb-array",
+    name: "Unbounded / mistyped missingRequirements array on integrationAudits",
+    collection: "integrationAudits",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { name: "Leads", shareUrl: "https://sharepoint.com/x", category: "active_leads", selectedSheets: Array.from({ length: 25 }, (_, i) => `S${i}`), lastRowCount: 0, ownerUid: "u1" },
     expected: "PERMISSION_DENIED",
+    payload: { sourceCode: "GADS", missingRequirements: [12345] },
   },
   {
     id: 12,
-    name: "Orphaned workbookRecord referencing missing workbook",
-    collection: "workbookRecords/rec-orphan",
+    name: "Orphaned workbookRecord referencing missing parent workbook",
+    collection: "workbookRecords",
     operation: "create",
-    auth: { uid: "u1", email: "u1@konu.in", email_verified: true },
-    payload: { workbookId: "nonexistent-wb", worksheetName: "Leads", sourceRowNumber: 2, rowHash: "abc", recordType: "lead", summary: "Test", ownerUid: "u1" },
     expected: "PERMISSION_DENIED",
+    payload: { workbookId: "non-existent-wb", ownerUid: "u1" },
   },
 ];

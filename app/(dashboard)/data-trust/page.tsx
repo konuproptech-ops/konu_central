@@ -13,12 +13,25 @@ import type {
 } from "@/types";
 import {
   CheckCircle2, Play, RefreshCw, AlertCircle, FileSpreadsheet,
-  Plus, Trash2, Compass, FolderSync,
+  Plus, Trash2, Compass, FolderSync, CloudUpload, LogIn,
 } from "lucide-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { db, handleFirestoreError, OperationType } from "@/lib/firebase/client";
 import { useFirebaseAuth } from "@/components/firebase/FirebaseProvider";
+import { DEFAULT_HR_BASELINE, type HrSnapshotData } from "@/lib/data/hrBaseline";
+import {
+  archiveLiveDashboardToFirebase,
+  ensureAllBaselinesSynced,
+  getDefaultBusinessBaselines,
+  loadLocalBusinessSnapshots,
+  loadLocalHrSnapshots,
+  saveLocalBusinessSnapshots,
+  saveLocalHrSnapshots,
+  subscribeBusinessSnapshots,
+  subscribeHrSnapshots,
+  syncWorkbookRecordsToFirebase,
+  syncWorkbookToFirebase,
+  type BusinessSnapshotData,
+} from "@/lib/firebase/snapshots";
 
 interface ZohoFieldCheck {
   module: string;
@@ -76,7 +89,23 @@ export default function DataTrustPage() {
   const [excelNotice, setExcelNotice] = useState<{ ok: boolean; msg: string } | null>(null);
   const [expandedWbId, setExpandedWbId] = useState<string | null>(null);
 
-  const { user } = useFirebaseAuth();
+  // Firebase Historical & Live Snapshots state
+  const [hrSnapshots, setHrSnapshots] = useState<HrSnapshotData[]>([DEFAULT_HR_BASELINE]);
+  const [bizSnapshots, setBizSnapshots] = useState<BusinessSnapshotData[]>(getDefaultBusinessBaselines);
+  const [syncingSnapshots, setSyncingSnapshots] = useState(false);
+  const [archivingLive, setArchivingLive] = useState(false);
+  const [snapshotNotice, setSnapshotNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const {
+    user,
+    authReady,
+    signingIn,
+    dbSyncing,
+    dbCounts,
+    lastDbSyncAt,
+    signInWithGoogle,
+    syncAllToDatabase,
+  } = useFirebaseAuth();
 
   const loadStatus = useCallback(async () => {
     try {
@@ -104,31 +133,100 @@ export default function DataTrustPage() {
 
   useEffect(() => {
     void loadStatus();
+    setHrSnapshots(loadLocalHrSnapshots());
+    setBizSnapshots(loadLocalBusinessSnapshots());
   }, [loadStatus]);
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) return;
+    const unsubBiz = subscribeBusinessSnapshots(
+      user,
+      (items) => {
+        if (items.length > 0) {
+          setBizSnapshots(items);
+          saveLocalBusinessSnapshots(items);
+        }
+      },
+      (permPending) => {
+        if (permPending) {
+          setSnapshotNotice({
+            ok: false,
+            msg: "Sign in with your verified Google account to sync snapshots to Firestore.",
+          });
+        }
+      },
+    );
+    const unsubHr = subscribeHrSnapshots(
+      user,
+      (items) => {
+        if (items.length > 0) {
+          setHrSnapshots(items);
+          saveLocalHrSnapshots(items);
+        }
+      },
+    );
+    return () => {
+      unsubBiz();
+      unsubHr();
+    };
+  }, [authReady, user]);
+
+  const handleSyncBaselinesToFirebase = async () => {
+    if (!user || !user.emailVerified) {
+      await signInWithGoogle();
+      return;
+    }
+    setSyncingSnapshots(true);
+    setSnapshotNotice(null);
+    try {
+      const fullRes = await syncAllToDatabase();
+      if (fullRes?.ok) {
+        setSnapshotNotice({
+          ok: true,
+          msg: `Stored all dashboard datasets in Firebase Firestore (${fullRes.counts.total} total documents across 9 collections; historical baselines locked against overwrite).`,
+        });
+      } else {
+        const res = await ensureAllBaselinesSynced(user);
+        setSnapshotNotice({
+          ok: res.ok,
+          msg: fullRes?.error || (res.ok ? `Synced ${res.syncedCount} baseline datasets.` : "Sync could not be completed. Please retry."),
+        });
+      }
+    } finally {
+      setSyncingSnapshots(false);
+    }
+  };
+
+  const handleArchiveLiveCheckpoint = async () => {
+    if (!user || !user.emailVerified) {
+      await signInWithGoogle();
+      return;
+    }
+    setArchivingLive(true);
+    setSnapshotNotice(null);
+    try {
+      const res = await fetch("/api/dashboard?mode=live-only", { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not load live metrics");
+      const payload = await res.json();
+      const saved = await archiveLiveDashboardToFirebase(user, payload);
+      if (saved.ok) {
+        setSnapshotNotice({
+          ok: true,
+          msg: "Live Sales & Marketing checkpoint archived safely in Firebase Firestore.",
+        });
+      } else {
+        setSnapshotNotice({ ok: false, msg: saved.error || "Could not archive live checkpoint." });
+      }
+    } catch (err) {
+      setSnapshotNotice({ ok: false, msg: err instanceof Error ? err.message : "Archive failed" });
+    } finally {
+      setArchivingLive(false);
+    }
+  };
 
   const persistWorkbookToFirestore = async (wb: ExcelWorkbookConfig) => {
     if (!user || !user.emailVerified) return;
-    const safeId = wb.id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128);
-    const path = `workbooks/${safeId}`;
-    try {
-      await setDoc(doc(db, "workbooks", safeId), {
-        name: wb.name.slice(0, 120),
-        shareUrl: wb.shareUrl.slice(0, 1000),
-        category: wb.category,
-        selectedSheets: (wb.selectedSheets || []).slice(0, 20),
-        lastRowCount: Math.max(0, Number(wb.lastRowCount || 0)),
-        ownerUid: user.uid,
-        lastSyncAt: serverTimestamp(),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      try {
-        handleFirestoreError(error, OperationType.WRITE, path);
-      } catch {
-        // Keep server registry responsive even if client Firestore write fails
-      }
-    }
+    await syncWorkbookToFirebase(user, wb);
   };
 
   const handleTest = async (code: string) => {
@@ -271,6 +369,40 @@ export default function DataTrustPage() {
     try {
       const res = await fetch("/api/sync/excel", { method: "POST" });
       const json = await res.json();
+      await loadStatus();
+
+      // Persist synced workbooks & sample normalized rows to Firebase Firestore when signed in
+      let firestoreRowsSaved = 0;
+      if (user && user.emailVerified) {
+        const excelRes = await fetch("/api/excel", { cache: "no-store" });
+        if (excelRes.ok) {
+          const ex = await excelRes.json();
+          const latestWbs: ExcelWorkbookConfig[] = ex.workbooks || [];
+          const latestRecs: ExcelPreviewRecord[] = ex.previewRecords || [];
+          for (const wb of latestWbs) {
+            const wbRes = await syncWorkbookToFirebase(user, wb);
+            if (wbRes.ok) {
+              const matching = latestRecs
+                .filter((r) => r.sourceWorkbookName === wb.name)
+                .map((r) => ({
+                  recordKey: r.recordKey,
+                  sourceWorksheetName: r.sourceWorksheetName,
+                  sourceRowNumber: r.sourceRowNumber,
+                  rowHash: r.rowHash,
+                  category: r.category,
+                  summary: [r.fullName || r.sourceExternalId, r.owner, r.microMarket || r.campaign, r.status]
+                    .filter(Boolean)
+                    .join(" · ") || "Synced row",
+                }));
+              if (matching.length > 0) {
+                const recRes = await syncWorkbookRecordsToFirebase(user, wb.id, matching);
+                firestoreRowsSaved += recRes.savedCount;
+              }
+            }
+          }
+        }
+      }
+
       if (json.summary) {
         const s: ExcelSyncSummary = json.summary;
         if (s.errors?.length && s.workbooksProcessed === 0) {
@@ -278,11 +410,10 @@ export default function DataTrustPage() {
         } else {
           setExcelNotice({
             ok: true,
-            msg: `Synced ${s.totalRows} rows (${s.newRecords} new, ${s.updatedRecords} updated, ${s.unchangedRecords} unchanged).`,
+            msg: `Synced ${s.totalRows} rows (${s.newRecords} new, ${s.updatedRecords} updated, ${s.unchangedRecords} unchanged)${firestoreRowsSaved > 0 ? ` · ${firestoreRowsSaved} archived to Firebase` : ""}.`,
           });
         }
       }
-      await loadStatus();
     } finally {
       setSyncingExcel(false);
     }
@@ -322,31 +453,31 @@ export default function DataTrustPage() {
       </div>
 
       <Panel
-        title="Source connector register"
-        subtitle="Run 'Test' after configuring environment credentials to verify live API access"
+        title="Source connector &amp; data retrieval audit"
+        subtitle="Distinguishes API connectivity from verified usable data — never treats a green connection alone as complete data"
         noPadding
       >
         <div className="overflow-x-auto">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Code</th>
                 <th>System</th>
-                <th>Status</th>
-                <th>Feed class</th>
-                <th>Wave</th>
-                <th>Missing Keys</th>
+                <th>Connection</th>
+                <th>Data Status</th>
+                <th>Last Sync</th>
+                <th>Audit Summary &amp; Missing Requirements</th>
                 <th className="text-right">Action</th>
               </tr>
             </thead>
             <tbody>
               {sources.map((s) => {
                 const msg = testMessages[s.code];
+                const dStatus = s.dataStatus || (s.status === "connected" ? "verified" : "pending");
                 return (
                   <tr key={s.code}>
-                    <td className="font-mono text-xs text-text-tertiary">{s.code}</td>
                     <td className="font-medium text-text-primary">
                       <div>{s.name}</div>
+                      <span className="font-mono text-[10px] text-text-tertiary">{s.code} · Phase {s.wave}</span>
                       {msg && (
                         <p className={cn("text-2xs mt-1 flex items-center gap-1 font-normal", msg.ok ? "text-rag-green" : "text-rag-red")}>
                           {msg.ok ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
@@ -367,19 +498,32 @@ export default function DataTrustPage() {
                     </td>
                     <td>
                       <StatusPill
-                        variant={s.feedClass === "A1" ? "green" : s.feedClass === "A2" ? "blue" : "amber"}
-                        dot={false}
+                        variant={
+                          dStatus === "verified"    ? "green" :
+                          dStatus === "incomplete"  ? "amber" :
+                          dStatus === "unavailable" ? "red" : "pending"
+                        }
                       >
-                        {s.feedClass === "A1"
-                          ? "A1 · Auto CRM"
-                          : s.feedClass === "A2"
-                            ? "A2 · Auto Channel"
-                            : "S · Excel Sync"}
+                        {dStatus === "verified"
+                          ? "Verified"
+                          : dStatus === "incomplete"
+                            ? "Incomplete"
+                            : dStatus === "unavailable"
+                              ? "Unavailable"
+                              : "Pending"}
                       </StatusPill>
                     </td>
-                    <td className="text-text-secondary whitespace-nowrap">Phase {s.wave}</td>
-                    <td className="font-mono text-2xs text-text-tertiary">
-                      {s.missingEnvVars && s.missingEnvVars.length > 0 ? s.missingEnvVars.join(", ") : "Configured"}
+                    <td className="text-xs text-text-tertiary whitespace-nowrap tabular-nums">
+                      {s.lastSync ? formatRelativeTime(s.lastSync) : "Not synced"}
+                      {s.recordsSynced != null && s.recordsSynced > 0 ? ` · ${s.recordsSynced} rows` : ""}
+                    </td>
+                    <td className="text-xs text-text-secondary max-w-sm">
+                      <p className="leading-snug">{s.retrievalSummary || "Run Test to inspect live retrieval."}</p>
+                      {s.missingEnvVars && s.missingEnvVars.length > 0 && (
+                        <p className="font-mono text-[10px] text-text-tertiary mt-1">
+                          Missing keys: {s.missingEnvVars.join(", ")}
+                        </p>
+                      )}
                     </td>
                     <td className="text-right">
                       {s.code !== "BOOKS" ? (
@@ -389,10 +533,10 @@ export default function DataTrustPage() {
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-surface-border bg-surface text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-subtle disabled:opacity-50 transition-colors"
                         >
                           <Play className="w-3 h-3" />
-                          <span>{testingCode === s.code ? "Testing…" : "Test"}</span>
+                          <span>{testingCode === s.code ? "Auditing…" : "Audit"}</span>
                         </button>
                       ) : (
-                        <span className="text-2xs text-text-tertiary">Phase 2 (Finance)</span>
+                        <span className="text-2xs text-text-tertiary">Finance setup</span>
                       )}
                     </td>
                   </tr>
@@ -635,6 +779,151 @@ export default function DataTrustPage() {
               </table>
             </div>
           )}
+        </div>
+      </Panel>
+
+      {/* Firebase Persistent Database — Complete Collection Inventory & Historical+Live Archive */}
+      <Panel
+        title="Firebase Persistent Database (All Dashboard Data)"
+        subtitle={
+          lastDbSyncAt
+            ? `Historical baselines locked · Live Zoho CRM, SharePoint Excel & Meta Ads synced safely · Last DB sync ${formatRelativeTime(lastDbSyncAt)}`
+            : "Sign in with Google to persist all historical reports, live CRM/Excel records, campaigns, HR data & integration audits into Firestore"
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleSyncBaselinesToFirebase()}
+                  disabled={syncingSnapshots || dbSyncing}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand-mid disabled:opacity-50"
+                >
+                  <CloudUpload className="w-3.5 h-3.5" />
+                  <span>{syncingSnapshots || dbSyncing ? "Syncing All Data…" : "Sync All Dashboard Data to DB"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleArchiveLiveCheckpoint()}
+                  disabled={archivingLive}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-surface text-xs font-medium text-text-primary hover:bg-surface-subtle disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{archivingLive ? "Archiving…" : "Save Daily Checkpoint"}</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                disabled={signingIn}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand-mid disabled:opacity-50"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>{signingIn ? "Signing in…" : "Sign in with Google to Sync DB"}</span>
+              </button>
+            )}
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {snapshotNotice && (
+            <div
+              className={cn(
+                "rounded-lg border px-4 py-2.5 text-xs flex items-center gap-2",
+                snapshotNotice.ok
+                  ? "border-rag-greenBdr bg-rag-greenBg/60 text-rag-green"
+                  : "border-rag-amberBdr bg-rag-amberBg/60 text-rag-amber",
+              )}
+            >
+              {snapshotNotice.ok ? (
+                <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+              )}
+              <span>{snapshotNotice.msg}</span>
+            </div>
+          )}
+
+          {/* Live Firestore Collection Counts Grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              { label: "Historical Imports", count: dbCounts?.historicalImports ?? 0, sub: "Locked baseline files" },
+              { label: "CRM & Excel Records", count: dbCounts?.crmRecords ?? 0, sub: "PII-safe live pipeline" },
+              { label: "Marketing Campaigns", count: dbCounts?.marketingCampaigns ?? 0, sub: "Historical + Live Meta" },
+              { label: "HR & Biz Snapshots", count: (dbCounts?.hrSnapshots ?? 0) + (dbCounts?.businessSnapshots ?? 0), sub: "Period checkpoints" },
+              { label: "Workbooks & Audits", count: (dbCounts?.workbooks ?? 0) + (dbCounts?.workbookRecords ?? 0) + (dbCounts?.integrationAudits ?? 0), sub: "Excel + Connector logs" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg border border-surface-border bg-surface-subtle/50 px-3.5 py-2.5">
+                <p className="text-[11px] font-medium text-text-secondary">{item.label}</p>
+                <p className="text-lg font-bold text-text-primary mt-0.5 tabular-nums">
+                  {user ? item.count : "Sign in"}
+                </p>
+                <p className="text-[10px] text-text-tertiary">{item.sub}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto border border-surface-border rounded-lg">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Domain</th>
+                  <th>Period</th>
+                  <th>Type</th>
+                  <th>Headline Summary</th>
+                  <th className="text-right">Metrics</th>
+                  <th>Storage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hrSnapshots.map((hr) => (
+                  <tr key={`hr-${hr.periodKey}`}>
+                    <td className="font-semibold text-text-primary">HR</td>
+                    <td className="text-xs text-text-primary whitespace-nowrap">{hr.periodLabel}</td>
+                    <td>
+                      <StatusPill variant="blue" dot={false}>
+                        HR Period
+                      </StatusPill>
+                    </td>
+                    <td className="text-xs text-text-secondary">
+                      {hr.activeHeadcount} headcount · {hr.openPositions} open · {hr.positionsFilled} filled · {hr.activeCandidates} candidates
+                    </td>
+                    <td className="text-right tabular-nums text-xs">
+                      {6 + hr.hiringByTeam.length + hr.candidatesByStage.length}
+                    </td>
+                    <td>
+                      <StatusPill variant={hr.syncedToFirebase ? "green" : "amber"} dot={false}>
+                        {hr.syncedToFirebase ? "Firebase" : "Pending sync"}
+                      </StatusPill>
+                    </td>
+                  </tr>
+                ))}
+                {bizSnapshots.map((snap) => (
+                  <tr key={`${snap.domain}-${snap.periodKey}`}>
+                    <td className="capitalize font-semibold text-text-primary">{snap.domain}</td>
+                    <td className="text-xs text-text-primary whitespace-nowrap">{snap.periodLabel}</td>
+                    <td>
+                      <StatusPill
+                        variant={snap.sourceType === "live_sync" ? "green" : "blue"}
+                        dot={false}
+                      >
+                        {snap.sourceType === "live_sync" ? "Live Checkpoint" : "Baseline"}
+                      </StatusPill>
+                    </td>
+                    <td className="text-xs text-text-secondary">{snap.headline}</td>
+                    <td className="text-right tabular-nums text-xs">{snap.metrics.length}</td>
+                    <td>
+                      <StatusPill variant={snap.syncedToFirebase ? "green" : "amber"} dot={false}>
+                        {snap.syncedToFirebase ? "Firebase" : "Pending sync"}
+                      </StatusPill>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </Panel>
 

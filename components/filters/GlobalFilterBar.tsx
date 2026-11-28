@@ -2,10 +2,11 @@
 import { useFilterStore } from "@/lib/filters/filterStore";
 import type { DataMode, DatePreset } from "@/types";
 import { cn } from "@/lib/utils";
-import { Calendar, Check, Download, SlidersHorizontal, X } from "lucide-react";
+import { Calendar, Check, CloudUpload, Database, Download, LogIn, SlidersHorizontal, X } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { format } from "date-fns";
 import { can } from "@/lib/auth/rbac";
+import { useFirebaseAuth } from "@/components/firebase/FirebaseProvider";
 
 const PRIMARY_PRESETS: { label: string; title: string; value: DatePreset }[] = [
   { label: "7 Days",        title: "Last 7 Days",              value: "last7d"  },
@@ -283,10 +284,10 @@ export default function GlobalFilterBar() {
           )}
         </div>
 
-        {/* Right group: Date range readout + Data Mode + Export */}
-        <div className="flex items-center gap-2.5 ml-auto flex-shrink-0">
-          <span className="hidden xl:inline-flex items-center gap-1.5 text-xs text-text-tertiary tabular-nums">
-            {format(dateRange.from, "d MMM")} – {format(dateRange.to, "d MMM yyyy")} · India Standard Time (IST)
+        {/* Right group: Date range readout + Data Mode + Export + Sign In / DB Status */}
+        <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+          <span className="hidden 2xl:inline-flex items-center gap-1.5 text-xs text-text-tertiary tabular-nums">
+            {format(dateRange.from, "d MMM")} – {format(dateRange.to, "d MMM yyyy")} · IST
           </span>
 
           <select
@@ -304,13 +305,15 @@ export default function GlobalFilterBar() {
           {canExport && (
             <button
               onClick={handleExport}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-surface-border bg-surface text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-subtle transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-surface-border bg-surface text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-subtle transition-colors whitespace-nowrap"
               title="Export filtered leads CSV"
             >
               <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Export CSV</span>
+              <span className="hidden md:inline">Export CSV</span>
             </button>
           )}
+
+          <HeaderAccountControl />
         </div>
       </div>
     </div>
@@ -369,5 +372,43 @@ function FilterGroup({
         })}
       </div>
     </div>
+  );
+}
+
+function HeaderAccountControl() {
+  const { user, signingIn, dbSyncing, dbCounts, signInWithGoogle, syncAllToDatabase } = useFirebaseAuth();
+
+  if (!user) {
+    return (
+      <button
+        type="button"
+        onClick={() => void signInWithGoogle()}
+        disabled={signingIn}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:bg-brand-mid disabled:opacity-50 transition-colors whitespace-nowrap shadow-sm"
+        title="Sign in with Google to save all dashboard data in Firebase"
+      >
+        <LogIn className="w-3.5 h-3.5" />
+        <span>{signingIn ? "Signing in…" : "Sign in with Google"}</span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void syncAllToDatabase()}
+      disabled={dbSyncing}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rag-greenBdr bg-rag-greenBg/60 text-rag-green text-xs font-medium hover:bg-rag-greenBg disabled:opacity-60 transition-colors whitespace-nowrap"
+      title={`Signed in as ${user.email || "Google user"} · Click to sync all data to Firebase Firestore`}
+    >
+      {dbSyncing ? <CloudUpload className="w-3.5 h-3.5 animate-pulse" /> : <Database className="w-3.5 h-3.5" />}
+      <span className="tabular-nums">
+        {dbSyncing
+          ? "Syncing DB…"
+          : dbCounts
+            ? `DB · ${dbCounts.total} saved`
+            : "DB Connected"}
+      </span>
+    </button>
   );
 }

@@ -207,6 +207,563 @@
         }
       },
       "required": ["workbookId", "worksheetName", "sourceRowNumber", "rowHash", "recordType", "summary", "ownerUid", "syncedAt", "updatedAt"]
+    },
+    "HrSnapshot": {
+      "title": "HR Period Snapshot",
+      "description": "Aggregate team-level workforce, hiring pipeline, and leadership follow-up snapshot for a reporting period (no individual PII or salaries).",
+      "type": "object",
+      "properties": {
+        "periodKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "compareLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "openPositions": {
+          "type": "integer"
+        },
+        "openPositionsCompare": {
+          "type": "integer"
+        },
+        "positionsFilled": {
+          "type": "integer"
+        },
+        "positionsFilledCompare": {
+          "type": "integer"
+        },
+        "activeCandidates": {
+          "type": "integer"
+        },
+        "activeCandidatesCompare": {
+          "type": "integer"
+        },
+        "medianTimeToHireDays": {
+          "type": "integer"
+        },
+        "medianTimeToHireTargetDays": {
+          "type": "integer"
+        },
+        "medianTimeToHireCompareDays": {
+          "type": "integer"
+        },
+        "activeHeadcount": {
+          "type": "integer"
+        },
+        "activeHeadcountCompare": {
+          "type": "integer"
+        },
+        "joiners": {
+          "type": "integer"
+        },
+        "exits": {
+          "type": "integer"
+        },
+        "joinersCompare": {
+          "type": "integer"
+        },
+        "exitsCompare": {
+          "type": "integer"
+        },
+        "hiringByTeam": {
+          "type": "array",
+          "description": "Up to 25 team-level hiring rows with area, open, filled, activeCandidates, oldestVacancyDays."
+        },
+        "candidatesByStage": {
+          "type": "array",
+          "description": "Up to 15 candidate funnel stages with stage label and candidate count."
+        },
+        "followUps": {
+          "type": "array",
+          "description": "Up to 20 leadership follow-up action statements."
+        },
+        "ownerLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceNote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "periodKey",
+        "periodLabel",
+        "compareLabel",
+        "openPositions",
+        "openPositionsCompare",
+        "positionsFilled",
+        "positionsFilledCompare",
+        "activeCandidates",
+        "activeCandidatesCompare",
+        "medianTimeToHireDays",
+        "medianTimeToHireTargetDays",
+        "medianTimeToHireCompareDays",
+        "activeHeadcount",
+        "activeHeadcountCompare",
+        "joiners",
+        "exits",
+        "joinersCompare",
+        "exitsCompare",
+        "hiringByTeam",
+        "candidatesByStage",
+        "followUps",
+        "ownerLabel",
+        "sourceNote",
+        "status",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BusinessSnapshot": {
+      "title": "Business Performance Snapshot",
+      "description": "Persistent historical baseline or live sync checkpoint for Sales, Marketing, or Overview metrics so future periods build upon prior data.",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": ["sales", "marketing", "overview"]
+        },
+        "periodKey": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "periodLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["historical_baseline", "live_sync", "manual_checkpoint"]
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "metrics": {
+          "type": "array",
+          "description": "Up to 25 structured KPI entries ({ key, label, value, unit })."
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Up to 15 short executive summary bullets."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "locked"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "domain",
+        "periodKey",
+        "periodLabel",
+        "sourceType",
+        "headline",
+        "metrics",
+        "highlights",
+        "notes",
+        "status",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HistoricalImport": {
+      "title": "Historical Document Import",
+      "description": "Structured historical sales, marketing, funnel, mandate, or discrepancy dataset extracted from uploaded PDFs/reports, preserved separately from live syncs.",
+      "type": "object",
+      "properties": {
+        "datasetKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["sales_report", "marketing_rca", "outbound_calls", "mandate_pipeline", "follow_up_themes", "social_benchmark", "discrepancies"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "sourceFile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reportingPeriod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "dataStatus": {
+          "type": "string",
+          "enum": ["verified", "historical", "incomplete"]
+        },
+        "recordCount": {
+          "type": "integer"
+        },
+        "metrics": {
+          "type": "array",
+          "description": "Up to 25 structured historical metric rows ({ key, label, value, unit })."
+        },
+        "discrepancies": {
+          "type": "array",
+          "description": "Up to 15 flagged source conflicts or data gaps."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "locked"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "importedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "datasetKey",
+        "category",
+        "title",
+        "sourceFile",
+        "reportingPeriod",
+        "dataStatus",
+        "recordCount",
+        "metrics",
+        "discrepancies",
+        "summary",
+        "status",
+        "ownerUid",
+        "importedAt",
+        "updatedAt"
+      ]
+    },
+    "CrmOperationalRecord": {
+      "title": "CRM & Operational Record",
+      "description": "De-duplicated, PII-free lead, deal, site visit, mandate, or closure record synced from Zoho CRM or SharePoint Excel for persistent funnel and longitudinal reporting.",
+      "type": "object",
+      "properties": {
+        "sourceSystem": {
+          "type": "string",
+          "enum": ["ZCRM", "M365_EXCEL", "HISTORICAL"]
+        },
+        "sourceRecordId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-:.]+$"
+        },
+        "recordKind": {
+          "type": "string",
+          "enum": ["lead", "deal", "site_visit", "mandate", "closure"]
+        },
+        "dataOrigin": {
+          "type": "string",
+          "enum": ["live", "historical"]
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sourceChannel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "campaignName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "microMarket": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "qualified": {
+          "type": "boolean"
+        },
+        "siteVisitStatus": {
+          "type": "string",
+          "enum": ["none", "scheduled", "completed"]
+        },
+        "dealValueInr": {
+          "type": "number"
+        },
+        "reportingDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sourceSystem",
+        "sourceRecordId",
+        "recordKind",
+        "dataOrigin",
+        "stage",
+        "owner",
+        "sourceChannel",
+        "campaignName",
+        "microMarket",
+        "qualified",
+        "siteVisitStatus",
+        "dealValueInr",
+        "reportingDate",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketingCampaignRecord": {
+      "title": "Marketing Campaign Performance Record",
+      "description": "Persistent historical or live advertising campaign performance linking spend to enquiries, qualified leads, site visits, and bookings.",
+      "type": "object",
+      "properties": {
+        "sourceCampaignId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "campaignName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["Meta", "Google Ads", "LinkedIn", "Organic", "Direct", "WhatsApp"]
+        },
+        "dataOrigin": {
+          "type": "string",
+          "enum": ["live", "historical"]
+        },
+        "reportingPeriod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "spendInr": {
+          "type": "number"
+        },
+        "impressions": {
+          "type": "integer"
+        },
+        "clicks": {
+          "type": "integer"
+        },
+        "leads": {
+          "type": "integer"
+        },
+        "qualifiedLeads": {
+          "type": "integer"
+        },
+        "siteVisits": {
+          "type": "integer"
+        },
+        "bookings": {
+          "type": "integer"
+        },
+        "attributionStatus": {
+          "type": "string",
+          "enum": ["verified", "partial", "unlinked"]
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sourceCampaignId",
+        "campaignName",
+        "platform",
+        "dataOrigin",
+        "reportingPeriod",
+        "spendInr",
+        "impressions",
+        "clicks",
+        "leads",
+        "qualifiedLeads",
+        "siteVisits",
+        "bookings",
+        "attributionStatus",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IntegrationAuditRecord": {
+      "title": "Integration Audit & Sync Log",
+      "description": "Persistent data-source audit verifying real data retrieval, record counts, missing fields, and permissions for each connected system.",
+      "type": "object",
+      "properties": {
+        "sourceCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_]+$"
+        },
+        "sourceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "connectionStatus": {
+          "type": "string",
+          "enum": ["connected", "pending", "error", "mock"]
+        },
+        "dataStatus": {
+          "type": "string",
+          "enum": ["verified", "historical", "incomplete", "pending", "unavailable"]
+        },
+        "recordsRetrieved": {
+          "type": "integer"
+        },
+        "missingFieldsCount": {
+          "type": "integer"
+        },
+        "missingRequirements": {
+          "type": "array",
+          "description": "Up to 20 missing env vars, permissions, or CRM custom fields."
+        },
+        "auditSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastSuccessfulSyncAt": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sourceCode",
+        "sourceName",
+        "connectionStatus",
+        "dataStatus",
+        "recordsRetrieved",
+        "missingFieldsCount",
+        "missingRequirements",
+        "auditSummary",
+        "ownerUid",
+        "lastSuccessfulSyncAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -229,6 +786,30 @@
     "/workbookRecords/{recordId}": {
       "schema": { "$ref": "#/entities/WorkbookRecord" },
       "description": "Normalized rows synced from SharePoint workbooks."
+    },
+    "/hrSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/HrSnapshot" },
+      "description": "Aggregate team-level HR reporting period snapshots."
+    },
+    "/businessSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/BusinessSnapshot" },
+      "description": "Historical and live Sales, Marketing, and Overview performance snapshots."
+    },
+    "/historicalImports/{importId}": {
+      "schema": { "$ref": "#/entities/HistoricalImport" },
+      "description": "Consolidated historical datasets extracted from uploaded sales and marketing documents."
+    },
+    "/crmRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/CrmOperationalRecord" },
+      "description": "De-duplicated, PII-stripped operational leads, deals, visits, mandates, and closures from Zoho CRM and SharePoint Excel."
+    },
+    "/marketingCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/MarketingCampaignRecord" },
+      "description": "Historical and live advertising campaign performance records linked to sales outcomes."
+    },
+    "/integrationAudits/{auditId}": {
+      "schema": { "$ref": "#/entities/IntegrationAuditRecord" },
+      "description": "Live integration data-retrieval audit status, record counts, and missing field logs."
     }
   }
 }

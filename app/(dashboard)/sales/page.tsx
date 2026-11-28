@@ -14,6 +14,7 @@ import {
 } from "@/components/sales/SalesBaselineCharts";
 import { HISTORICAL_BASELINE } from "@/lib/data/historicalBaseline";
 import { SALES_REPORT_NOV_2026 } from "@/lib/data/salesReportNov2026";
+import { CONSOLIDATED_DISCREPANCIES } from "@/lib/data/consolidatedHistorical";
 import Panel from "@/components/shared/Panel";
 import PageHeader from "@/components/shared/PageHeader";
 import SectionLabel from "@/components/shared/SectionLabel";
@@ -35,7 +36,7 @@ export default function SalesPage() {
   );
 
   const { coldWarmCallsOct19, coldWarmTotals, salesPipelineNov24 } = HISTORICAL_BASELINE;
-  const { kpis: salesKpis, crmOwnerSnapshot, dataQualityFlags } = SALES_REPORT_NOV_2026;
+  const { kpis: salesKpis, dataQualityFlags } = SALES_REPORT_NOV_2026;
 
   const enquiryProgressPct = (salesKpis.enquiriesYtd / salesKpis.enquiryTarget) * 100;
   const maxSlowFactor = Math.max(...salesPipelineNov24.whatSlowsLeads.map((x) => x.count));
@@ -125,6 +126,29 @@ export default function SalesPage() {
             </div>
           </div>
 
+          {/* Strict Financial Separation Notice */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-lg border border-surface-border bg-surface-subtle px-4 py-3">
+              <p className="text-2xs font-semibold uppercase tracking-wider text-text-tertiary">Confirmed Bookings (Live CRM)</p>
+              <p className="text-sm font-semibold text-text-primary mt-1">
+                {data?.kpis["S-08"]?.value != null ? formatINR(data.kpis["S-08"].value, true) : "Not Available"}
+              </p>
+              <p className="text-[11px] text-text-tertiary mt-0.5">
+                {data?.kpis["S-08"]?.missingReason || "Closed Won deal amounts in Zoho CRM"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface-subtle px-4 py-3">
+              <p className="text-2xs font-semibold uppercase tracking-wider text-text-tertiary">Invoiced Revenue</p>
+              <p className="text-sm font-semibold text-text-tertiary mt-1">Not Available</p>
+              <p className="text-[11px] text-text-tertiary mt-0.5">Requires Zoho Books finance connection</p>
+            </div>
+            <div className="rounded-lg border border-surface-border bg-surface-subtle px-4 py-3">
+              <p className="text-2xs font-semibold uppercase tracking-wider text-text-tertiary">Cash Collected</p>
+              <p className="text-sm font-semibold text-text-tertiary mt-1">Not Available</p>
+              <p className="text-[11px] text-text-tertiary mt-0.5">Never equated with Accepted Price (₹80L) or Commission (₹10.6L)</p>
+            </div>
+          </div>
+
           {/* Enquiry Target Progress Visual Strip */}
           <Panel
             title="Annual Enquiry Target Progress"
@@ -195,52 +219,8 @@ export default function SalesPage() {
             </Panel>
           </div>
 
-          {/* Row 4: CRM Owner Split, Mandates & Blockers + Seller Campaigns */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <Panel
-              title="Team Workload &amp; Seller Campaigns"
-              subtitle="CRM record allocation (179) &amp; plot seller prospect yield"
-            >
-              <div className="space-y-4">
-                <div className="space-y-2.5">
-                  <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
-                    CRM Records by Owner (179)
-                  </p>
-                  {crmOwnerSnapshot.map((o) => (
-                    <div key={o.owner} className="space-y-1 text-sm tabular-nums">
-                      <div className="flex justify-between">
-                        <span className="font-semibold text-text-primary">{o.owner}</span>
-                        <span className="font-bold text-text-primary">
-                          {o.records} ({o.pct}%)
-                        </span>
-                      </div>
-                      <div className="h-2.5 bg-surface-muted rounded-full overflow-hidden">
-                        <div className="h-full bg-accent rounded-full" style={{ width: `${o.pct}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-3 border-t border-surface-divider space-y-2.5">
-                  <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
-                    Seller Campaigns (158 Leads → 25 Prospects)
-                  </p>
-                  {salesPipelineNov24.sellerCampaigns.map((sc) => (
-                    <div key={sc.name} className="space-y-1 text-sm tabular-nums">
-                      <div className="flex justify-between">
-                        <span className="font-medium text-text-primary">{sc.name}</span>
-                        <span className="font-bold text-text-primary">
-                          {sc.prospects}/{sc.leads} ({sc.ratePct}%)
-                        </span>
-                      </div>
-                      <div className="h-2 bg-surface-muted rounded-full overflow-hidden">
-                        <div className="h-full bg-rag-green rounded-full" style={{ width: `${sc.ratePct * 3}%` }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </Panel>
+          {/* Row 4: Mandates & Pipeline Blockers */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
 
             <Panel
               title="Mandates by Lead Type"
@@ -361,6 +341,38 @@ export default function SalesPage() {
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </Panel>
+
+          {/* Flagged Discrepancies & Source Conflicts (stored in Firestore /historicalImports) */}
+          <Panel
+            title="Flagged Data Discrepancies &amp; Source Conflicts"
+            subtitle="Documented differences across uploaded reports — surfaced transparently instead of silently choosing a number"
+          >
+            <div className="space-y-3">
+              {CONSOLIDATED_DISCREPANCIES.map((disc) => (
+                <div
+                  key={disc.id}
+                  className="rounded-lg border border-surface-border bg-surface-subtle/50 p-3.5 space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <StatusPill
+                        variant={disc.severity === "critical" ? "red" : disc.severity === "warning" ? "amber" : "blue"}
+                        dot={false}
+                      >
+                        {disc.severity === "critical" ? "Critical" : disc.severity === "warning" ? "Conflict" : "Note"}
+                      </StatusPill>
+                      <p className="text-xs sm:text-sm font-semibold text-text-primary">{disc.title}</p>
+                    </div>
+                    <span className="text-[11px] text-text-tertiary">{disc.sourcesInvolved}</span>
+                  </div>
+                  <p className="text-xs text-text-secondary leading-relaxed">{disc.detail}</p>
+                  <p className="text-[11px] text-text-tertiary">
+                    <span className="font-medium text-text-primary">How handled:</span> {disc.howHandled}
+                  </p>
+                </div>
+              ))}
             </div>
           </Panel>
         </div>

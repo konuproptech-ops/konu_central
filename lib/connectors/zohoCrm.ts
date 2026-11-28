@@ -151,17 +151,18 @@ export async function testZohoDiscovery() {
 }
 
 function mapLeadStatus(raw: string | undefined): LeadStatus {
-  const val = (raw || "").toLowerCase();
+  const val = (raw || "").toLowerCase().trim();
+  if (!val) return "New";
   if (val.includes("junk")) return "Junk";
   if (val.includes("duplicate")) return "Duplicate";
-  if (val.includes("won")) return "Closed Won";
-  if (val.includes("lost")) return "Closed Lost";
-  if (val.includes("negotiation")) return "Negotiation";
-  if (val.includes("visit") && val.includes("comp")) return "Site Visit Completed";
+  if (val.includes("won") || val.includes("booked") || val.includes("converted")) return "Closed Won";
+  if (val.includes("lost") || val.includes("not interested") || val.includes("not qualified") || val.includes("unqualified")) return "Closed Lost";
+  if (val.includes("negot") || val.includes("proposal") || val.includes("offer")) return "Negotiation";
+  if (val.includes("visit") && (val.includes("comp") || val.includes("done") || val.includes("held"))) return "Site Visit Completed";
   if (val.includes("visit")) return "Site Visit Scheduled";
-  if (val.includes("qualif")) return "Qualified";
-  if (val.includes("not contact") || val.includes("uncontacted")) return "New";
-  if (val.includes("contact")) return "Contacted";
+  if (val.includes("qualif") || val.includes("warm") || val.includes("hot") || val.includes("interested") || val.includes("mandate") || val === "active") return "Qualified";
+  if (val.includes("not contact") || val.includes("uncontacted") || val === "new") return "New";
+  if (val.includes("contact") || val.includes("attempt") || val.includes("follow") || val.includes("call") || val.includes("in progress") || val.includes("hold")) return "Contacted";
   return "New";
 }
 
@@ -210,7 +211,7 @@ export async function fetchZohoSalesData(): Promise<{ leads: Lead[]; deals: Deal
   const apiOrigin = validateHost(cfg.apiDomain, ALLOWED_API_HOSTS);
 
   const leadFields = [
-    "id", "Created_Time", "Modified_Time", "Owner", "Lead_Source", "Lead_Status",
+    "id", "Created_Time", "Modified_Time", "Last_Activity_Time", "Owner", "Lead_Source", "Lead_Status",
     "Full_Name", "Phone", "Email", "UTM_Source", "UTM_Medium", "UTM_Campaign",
     "Ad_Campaign_ID", "Service_Interest", "Micro_Market", "Budget_Band",
     "Qualified_Flag", "Qualified_Date", "First_Contact_Time", "Disqualification_Reason",
@@ -233,10 +234,29 @@ export async function fetchZohoSalesData(): Promise<{ leads: Lead[]; deals: Deal
     const utmCampaign = (row.UTM_Campaign as string | null) || null;
     const leadSource = (row.Lead_Source as string | null) || null;
     const hasAttribution = Boolean(utmSource || leadSource);
+    const createdAt = String(row.Created_Time || new Date().toISOString());
+    const lastActivity = (row.Last_Activity_Time as string | null) || null;
+    const modifiedAt = (row.Modified_Time as string | null) || null;
+    const converted = Boolean(row.$converted);
+    const mappedStatus = converted ? "Qualified" : mapLeadStatus(row.Lead_Status as string | undefined);
+
+    const progressedStatus = !["New", "Junk", "Duplicate"].includes(mappedStatus);
+    const hasLaterActivity =
+      Boolean(lastActivity) &&
+      new Date(lastActivity!).getTime() - new Date(createdAt).getTime() > 60_000;
+
+    const firstContactTime =
+      (row.First_Contact_Time as string | null) ||
+      (progressedStatus || hasLaterActivity ? lastActivity || modifiedAt : null);
+
+    const qualifiedFlag =
+      Boolean(row.Qualified_Flag) ||
+      converted ||
+      ["Qualified", "Site Visit Scheduled", "Site Visit Completed", "Negotiation", "Closed Won"].includes(mappedStatus);
 
     return {
       id: String(row.id),
-      createdAt: String(row.Created_Time || new Date().toISOString()),
+      createdAt,
       owner: ownerObj?.name || "Unassigned",
       source: hasAttribution ? (leadSource || utmSource || "Unattributed") : "Unattributed",
       campaign: utmCampaign || (row.Ad_Campaign_ID as string | null) || null,
@@ -247,10 +267,10 @@ export async function fetchZohoSalesData(): Promise<{ leads: Lead[]; deals: Deal
       serviceInterest: String(row.Service_Interest || "Advisory"),
       microMarket: String(row.Micro_Market || "Other"),
       budgetBand: String(row.Budget_Band || "Unspecified"),
-      status: mapLeadStatus(row.Lead_Status as string | undefined),
-      qualifiedFlag: Boolean(row.Qualified_Flag) || mapLeadStatus(row.Lead_Status as string | undefined) === "Qualified",
+      status: mappedStatus,
+      qualifiedFlag,
       qualifiedDate: (row.Qualified_Date as string | null) || null,
-      firstContactTime: (row.First_Contact_Time as string | null) || null,
+      firstContactTime,
       disqualificationReason: (row.Disqualification_Reason as string | null) || null,
       isMock: false,
       _pii: {
