@@ -8,7 +8,7 @@ import { listRegisteredWorkbooks } from "@/lib/services/excelSyncEngine";
 import { testWabaConnection } from "@/lib/connectors/waba";
 import { clearConnectorCache } from "@/lib/services/salesMarketingEngine";
 import { recordAuditEvent, recordSyncRun } from "@/lib/services/auditStore";
-import { MOCK_SESSION } from "@/lib/auth/rbac";
+import { DEFAULT_SESSION } from "@/lib/auth/rbac";
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
     if (code === "REFRESH_ALL") {
       clearConnectorCache();
-      recordAuditEvent(MOCK_SESSION.user.name, MOCK_SESSION.user.role, "test_connector", "Cleared connector cache and forced refresh");
+      recordAuditEvent(DEFAULT_SESSION.user.name, DEFAULT_SESSION.user.role, "test_connector", "Cleared connector cache and forced refresh");
       return NextResponse.json({ ok: true, message: "Connector cache cleared" });
     }
 
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         ? `Connection & discovery test passed for ${code === "SHEET" ? "M365_EXCEL" : code}`
         : String(result.error || "Missing credentials"),
     });
-    recordAuditEvent(MOCK_SESSION.user.name, MOCK_SESSION.user.role, "test_connector", `Tested ${code}: ${result.ok ? "OK" : "Incomplete"}`);
+    recordAuditEvent(DEFAULT_SESSION.user.name, DEFAULT_SESSION.user.role, "test_connector", `Tested ${code}: ${result.ok ? "OK" : "Incomplete"}`);
 
     return NextResponse.json(result);
   } catch (err) {

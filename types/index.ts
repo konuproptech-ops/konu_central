@@ -14,7 +14,7 @@ export type RAGStatus = "green" | "amber" | "red" | "no-data" | "stale";
 export type FeedClass = "A1" | "A2" | "S" | "M";
 export type Direction = "higher-better" | "lower-better" | "on-pace";
 export type AttributionModel = "first-touch" | "last-touch" | "linear";
-export type DataMode = "auto" | "demo" | "live-only";
+export type DataMode = "live-only";
 
 export type DataOriginStatus =
   | "verified"
@@ -253,7 +253,7 @@ export interface FunnelCohort {
 }
 
 // ─── Source Connection Status & Sync Logs ─────────────────────────────────────
-export type ConnectionStatus = "connected" | "pending" | "error" | "mock";
+export type ConnectionStatus = "connected" | "pending" | "error";
 
 export interface DataSource {
   code: string;

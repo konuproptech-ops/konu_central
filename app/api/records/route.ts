@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildSalesMarketingDashboard } from "@/lib/services/salesMarketingEngine";
-import { can, MOCK_SESSION } from "@/lib/auth/rbac";
+import { can, DEFAULT_SESSION } from "@/lib/auth/rbac";
 import { recordAuditEvent } from "@/lib/services/auditStore";
 import type { AttributionModel, DataMode, UserRole } from "@/types";
 
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const requestedRole = sp.get("role") as UserRole | null;
-    const role: UserRole = requestedRole && VALID_ROLES.has(requestedRole) ? requestedRole : MOCK_SESSION.user.role;
+    const role: UserRole = requestedRole && VALID_ROLES.has(requestedRole) ? requestedRole : DEFAULT_SESSION.user.role;
     const canSeePII = can(role, "canViewLeadPII");
 
     const now = new Date();
@@ -26,9 +26,7 @@ export async function GET(req: NextRequest) {
     const rawAttr = sp.get("attribution");
     const attributionModel: AttributionModel =
       rawAttr === "last-touch" || rawAttr === "linear" ? rawAttr : "first-touch";
-    const rawMode = sp.get("mode");
-    const dataMode: DataMode =
-      rawMode === "demo" || rawMode === "live-only" ? rawMode : "auto";
+    const dataMode: DataMode = "live-only";
 
     const { allLeads, allDeals } = await buildSalesMarketingDashboard({
       from,
@@ -75,7 +73,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (canSeePII && leads.length > 0) {
-      recordAuditEvent(MOCK_SESSION.user.name, role, "view_pii", `Viewed ${Math.min(leads.length, 100)} lead records (metric: ${metricId || "records"})`);
+      recordAuditEvent(DEFAULT_SESSION.user.name, role, "view_pii", `Viewed ${Math.min(leads.length, 100)} lead records (metric: ${metricId || "records"})`);
     }
 
     // Enforce PII strip server-side for non-CEO roles

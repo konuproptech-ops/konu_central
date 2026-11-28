@@ -39,12 +39,15 @@ export default function OverviewPage() {
 
   const handleForceSync = async () => {
     setSyncing(true);
+    const url = "/api/integrations/test";
     try {
-      await fetch("/api/integrations/test", {
+      console.log("[Overview] Fetching URL:", url, "(POST REFRESH_ALL)");
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceCode: "REFRESH_ALL" }),
       });
+      console.log("[Overview] Response:", url, "status=", res.status, "ok=", res.ok);
       await reload();
     } finally {
       setSyncing(false);

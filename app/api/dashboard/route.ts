@@ -20,9 +20,7 @@ export async function GET(req: NextRequest) {
     const rawAttr = sp.get("attribution");
     const attributionModel: AttributionModel =
       rawAttr === "last-touch" || rawAttr === "linear" ? rawAttr : "first-touch";
-    const rawMode = sp.get("mode");
-    const dataMode: DataMode =
-      rawMode === "demo" || rawMode === "live-only" ? rawMode : "auto";
+    const dataMode: DataMode = "live-only";
 
     const { payload } = await buildSalesMarketingDashboard({
       from,

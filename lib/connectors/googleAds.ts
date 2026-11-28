@@ -30,12 +30,15 @@ async function getGoogleAdsAccessToken() {
     refresh_token: cfg.refreshToken,
     grant_type: "refresh_token",
   });
-  const res = await fetch("https://oauth2.googleapis.com/token", {
+  const tokenUrl = "https://oauth2.googleapis.com/token";
+  console.log("[Google Ads] Fetching URL:", tokenUrl, "(POST OAuth token refresh)");
+  const res = await fetch(tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[Google Ads] Response:", tokenUrl, "status=", res.status, "ok=", res.ok);
   if (!res.ok) throw new Error(`Google OAuth token exchange failed (${res.status})`);
   const json = (await res.json()) as { access_token?: string };
   if (!json.access_token) throw new Error("Google OAuth did not return access_token");
@@ -55,15 +58,15 @@ export async function testGoogleAdsConnection() {
   };
   if (cfg.loginCustomerId) headers["login-customer-id"] = cfg.loginCustomerId;
 
-  const res = await fetch(
-    `https://googleads.googleapis.com/v17/customers/${encodeURIComponent(cfg.customerId)}/googleAds:search`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query: "SELECT customer.id, customer.descriptive_name FROM customer LIMIT 1" }),
-      signal: AbortSignal.timeout(10_000),
-    },
-  );
+  const searchUrl = `https://googleads.googleapis.com/v17/customers/${encodeURIComponent(cfg.customerId)}/googleAds:search`;
+  console.log("[Google Ads] Fetching test URL:", searchUrl);
+  const res = await fetch(searchUrl, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query: "SELECT customer.id, customer.descriptive_name FROM customer LIMIT 1" }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  console.log("[Google Ads] Test response:", searchUrl, "status=", res.status, "ok=", res.ok);
   if (!res.ok) throw new Error(`Google Ads API returned ${res.status}`);
   return { ok: true, missingEnvVars: [], error: null };
 }
@@ -99,15 +102,15 @@ export async function fetchGoogleAdsCampaigns(fromIso: string, toIso: string): P
       AND campaign.status != 'REMOVED'
   `;
 
-  const res = await fetch(
-    `https://googleads.googleapis.com/v17/customers/${encodeURIComponent(cfg.customerId)}/googleAds:search`,
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ query }),
-      signal: AbortSignal.timeout(12_000),
-    },
-  );
+  const searchUrl = `https://googleads.googleapis.com/v17/customers/${encodeURIComponent(cfg.customerId)}/googleAds:search`;
+  console.log("[Google Ads] Fetching campaigns URL:", searchUrl, `(${since} to ${until})`);
+  const res = await fetch(searchUrl, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  console.log("[Google Ads] Campaigns response:", searchUrl, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) throw new Error(`Google Ads GAQL failed (${res.status})`);
   const data = (await res.json()) as {

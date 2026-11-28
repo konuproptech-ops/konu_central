@@ -170,6 +170,8 @@ export async function syncAllDashboardDataToFirebase(user: User): Promise<FullDb
 
   try {
     // 1. Fetch server-side PII-stripped live snapshot + existing Firestore IDs in parallel
+    const exportUrl = "/api/sync/export-for-db";
+    console.log("[Firebase Sync] Fetching URL:", exportUrl);
     const [
       exportRes,
       existingHistIds,
@@ -179,7 +181,7 @@ export async function syncAllDashboardDataToFirebase(user: User): Promise<FullDb
       existingAuditIds,
       existingAnnIds,
     ] = await Promise.all([
-      fetch("/api/sync/export-for-db", { cache: "no-store" }),
+      fetch(exportUrl, { cache: "no-store" }),
       getExistingDocIds("historicalImports", "ownerUid", ownerUid),
       getExistingDocIds("crmRecords", "ownerUid", ownerUid),
       getExistingDocIds("marketingCampaigns", "ownerUid", ownerUid),
@@ -187,6 +189,7 @@ export async function syncAllDashboardDataToFirebase(user: User): Promise<FullDb
       getExistingDocIds("integrationAudits", "ownerUid", ownerUid),
       getExistingDocIds("annotations", "authorUid", ownerUid),
     ]);
+    console.log("[Firebase Sync] Response:", exportUrl, "status=", exportRes.status, "ok=", exportRes.ok);
 
     const exportData = exportRes.ok ? await exportRes.json() : null;
 

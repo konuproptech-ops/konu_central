@@ -24,10 +24,12 @@ export async function testMetaConnection() {
 
   const normalizedAcc = cfg.adAccountId.startsWith("act_") ? cfg.adAccountId : `act_${cfg.adAccountId}`;
   const url = `https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/${encodeURIComponent(normalizedAcc)}?fields=id,name,currency,account_status`;
+  console.log("[Meta Ads] Fetching URL:", url);
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${cfg.token}` },
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[Meta Ads] Response:", url, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     throw new Error(`Meta Graph API returned ${res.status}`);
@@ -38,16 +40,21 @@ export async function testMetaConnection() {
   let organicPagesCount = 0;
   let igHandle: string | null = null;
   try {
+    const permUrl = `https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/me/permissions`;
+    const pagesUrl = `https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/me/accounts?fields=id,name,instagram_business_account{id,username}`;
+    console.log("[Meta Ads] Fetching URL:", permUrl);
+    console.log("[Meta Ads] Fetching URL:", pagesUrl);
     const [permRes, pageRes] = await Promise.all([
-      fetch(`https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/me/permissions`, {
+      fetch(permUrl, {
         headers: { Authorization: `Bearer ${cfg.token}` },
         signal: AbortSignal.timeout(6_000),
       }),
-      fetch(
-        `https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/me/accounts?fields=id,name,instagram_business_account{id,username}`,
-        { headers: { Authorization: `Bearer ${cfg.token}` }, signal: AbortSignal.timeout(6_000) },
-      ),
+      fetch(pagesUrl, {
+        headers: { Authorization: `Bearer ${cfg.token}` },
+        signal: AbortSignal.timeout(6_000),
+      }),
     ]);
+    console.log("[Meta Ads] Response permissions status=", permRes.status, "| accounts status=", pageRes.status);
     if (permRes.ok) {
       const pJson = (await permRes.json()) as { data?: Array<{ permission: string; status: string }> };
       permissions = (pJson.data || []).filter((p) => p.status === "granted").map((p) => p.permission);
@@ -100,10 +107,12 @@ async function fetchMetaOrganicSummary(
 }> {
   try {
     const accountsUrl = `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/me/accounts?fields=id,name,followers_count,fan_count,instagram_business_account{id,username,followers_count}`;
+    console.log("[Meta Organic] Fetching URL:", accountsUrl);
     const accRes = await fetch(accountsUrl, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(7_000),
     });
+    console.log("[Meta Organic] Response:", accountsUrl, "status=", accRes.status, "ok=", accRes.ok);
     if (!accRes.ok) {
       return { organicEnabled: false, followers: null, profileVisits: 0, organicReach: 0, organicSaves: 0, organicShares: 0, organicInteractions: 0 };
     }
@@ -141,10 +150,13 @@ async function fetchMetaOrganicSummary(
           since,
           until,
         });
-        const fbRes = await fetch(
-          `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(p.id)}/insights?${fbParams.toString()}`,
-          { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(7_000) },
-        );
+        const fbUrl = `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(p.id)}/insights?${fbParams.toString()}`;
+        console.log("[Meta Organic FB] Fetching URL:", fbUrl);
+        const fbRes = await fetch(fbUrl, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(7_000),
+        });
+        console.log("[Meta Organic FB] Response:", fbUrl, "status=", fbRes.status);
         if (fbRes.ok) {
           const fbJson = (await fbRes.json()) as {
             data?: Array<{ name: string; values?: Array<{ value?: number }> }>;
@@ -171,10 +183,13 @@ async function fetchMetaOrganicSummary(
             since,
             until,
           });
-          const igRes = await fetch(
-            `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(ig.id)}/insights?${igParams.toString()}`,
-            { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(7_000) },
-          );
+          const igUrl = `https://graph.facebook.com/${encodeURIComponent(apiVersion)}/${encodeURIComponent(ig.id)}/insights?${igParams.toString()}`;
+          console.log("[Meta Organic IG] Fetching URL:", igUrl);
+          const igRes = await fetch(igUrl, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(7_000),
+          });
+          console.log("[Meta Organic IG] Response:", igUrl, "status=", igRes.status);
           if (igRes.ok) {
             const igJson = (await igRes.json()) as {
               data?: Array<{ name: string; total_value?: { value?: number }; values?: Array<{ value?: number }> }>;
@@ -227,6 +242,7 @@ export async function fetchMetaCampaignInsights(fromIso: string, toIso: string):
   });
 
   const url = `https://graph.facebook.com/${encodeURIComponent(cfg.apiVersion)}/${encodeURIComponent(normalizedAcc)}/insights?${params.toString()}`;
+  console.log("[Meta Ads] Fetching campaign insights URL:", url);
   const [res, organic] = await Promise.all([
     fetch(url, {
       headers: { Authorization: `Bearer ${cfg.token}` },
@@ -234,6 +250,7 @@ export async function fetchMetaCampaignInsights(fromIso: string, toIso: string):
     }),
     fetchMetaOrganicSummary(cfg.apiVersion, cfg.token, since, until),
   ]);
+  console.log("[Meta Ads] Campaign insights response:", url, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     throw new Error(`Meta Insights fetch failed (${res.status})`);

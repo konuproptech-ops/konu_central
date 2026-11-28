@@ -48,10 +48,17 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
   useEffect(() => {
     if (tab === "records" && canDrill) {
       setLoadingRecords(true);
-      fetch(`/api/records?${queryString}&metricId=${encodeURIComponent(d.id)}&role=${activeRole}`)
-        .then((r) => r.json())
+      const recordsUrl = `/api/records?${queryString}&metricId=${encodeURIComponent(d.id)}&role=${activeRole}`;
+      console.log("[KPI Modal] Fetching URL:", recordsUrl);
+      fetch(recordsUrl)
+        .then((r) => {
+          console.log("[KPI Modal] Response:", recordsUrl, "status=", r.status, "ok=", r.ok);
+          return r.json();
+        })
         .then((json) => setRecords({ leads: json.leads || [], deals: json.deals || [] }))
-        .catch(() => {})
+        .catch((err) => {
+          console.error("[KPI Modal] Fetch failed:", recordsUrl, err);
+        })
         .finally(() => setLoadingRecords(false));
     }
     if (tab === "notes") {
@@ -88,10 +95,17 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
             }
           });
       } else {
-        fetch(`/api/annotations?metricId=${encodeURIComponent(d.id)}`)
-          .then((r) => r.json())
+        const annUrl = `/api/annotations?metricId=${encodeURIComponent(d.id)}`;
+        console.log("[KPI Modal] Fetching URL:", annUrl);
+        fetch(annUrl)
+          .then((r) => {
+            console.log("[KPI Modal] Response:", annUrl, "status=", r.status, "ok=", r.ok);
+            return r.json();
+          })
           .then((json) => setAnnotations(json.annotations || []))
-          .catch(() => {});
+          .catch((err) => {
+            console.error("[KPI Modal] Fetch failed:", annUrl, err);
+          });
       }
     }
   }, [tab, canDrill, queryString, d.id, activeRole, user]);
@@ -135,11 +149,14 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
           handleFirestoreError(error, OperationType.CREATE, path);
         }
       } else {
-        const res = await fetch("/api/annotations", {
+        const annPostUrl = "/api/annotations";
+        console.log("[KPI Modal] Fetching URL:", annPostUrl, "(POST create annotation)");
+        const res = await fetch(annPostUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ metricId: d.id, note: noteText, owner: noteOwner, dueDate: noteDue }),
         });
+        console.log("[KPI Modal] Response:", annPostUrl, "status=", res.status, "ok=", res.ok);
         if (res.ok) {
           const json = await res.json();
           setAnnotations((prev) => [json.annotation, ...prev]);
@@ -167,11 +184,14 @@ export default function KPIDefinitionModal({ definition: d, ragStatus, kpiData, 
       return;
     }
 
-    const res = await fetch("/api/annotations", {
+    const annPatchUrl = "/api/annotations";
+    console.log("[KPI Modal] Fetching URL:", annPatchUrl, "(PATCH annotation status)");
+    const res = await fetch(annPatchUrl, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: ann.id, status: next }),
     });
+    console.log("[KPI Modal] Response:", annPatchUrl, "status=", res.status, "ok=", res.ok);
     if (res.ok) {
       setAnnotations((prev) => prev.map((a) => (a.id === ann.id ? { ...a, status: next } : a)));
     }

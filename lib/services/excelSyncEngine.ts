@@ -5,7 +5,7 @@ import {
   validateSharePointUrl,
 } from "@/lib/connectors/microsoftExcel";
 import { recordAuditEvent, recordSyncRun } from "@/lib/services/auditStore";
-import { MOCK_SESSION } from "@/lib/auth/rbac";
+import { DEFAULT_SESSION } from "@/lib/auth/rbac";
 import type {
   ExcelNormalizedRecord,
   ExcelSyncSummary,
@@ -310,8 +310,8 @@ export async function syncAllExcelWorkbooks(
 
   if (trigger === "manual") {
     recordAuditEvent(
-      MOCK_SESSION.user.name,
-      MOCK_SESSION.user.role,
+      DEFAULT_SESSION.user.name,
+      DEFAULT_SESSION.user.role,
       "sync_excel",
       `Manual SharePoint Excel sync: ${totalRows} rows (${newRecords} new, ${updatedRecords} updated)`,
     );

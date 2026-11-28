@@ -76,12 +76,14 @@ async function getGraphAccessToken(): Promise<string> {
     grant_type: "client_credentials",
   });
 
+  console.log("[Azure/Graph] Fetching URL:", tokenUrl, "(POST Entra ID client_credentials token)");
   const res = await fetch(tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[Azure/Graph] Response:", tokenUrl, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     let reason = "";
@@ -109,11 +111,13 @@ async function getGraphAccessToken(): Promise<string> {
 async function graphGet<T>(path: string): Promise<T> {
   const token = await getGraphAccessToken();
   const url = path.startsWith("https://") ? path : `https://graph.microsoft.com/v1.0${path}`;
+  console.log("[Microsoft Graph] Fetching URL:", url);
   const res = await fetch(url, {
     method: "GET",
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(15_000),
   });
+  console.log("[Microsoft Graph] Response:", url, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     let detail = "";

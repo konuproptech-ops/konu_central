@@ -17,10 +17,13 @@ export async function testWabaConnection() {
   const phoneId = process.env.WABA_PHONE_NUMBER_ID!.trim();
   const token = process.env.WABA_ACCESS_TOKEN!.trim();
 
-  const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}?fields=verified_name,display_phone_number`, {
+  const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(phoneId)}?fields=verified_name,display_phone_number`;
+  console.log("[WhatsApp WABA] Fetching URL:", url);
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[WhatsApp WABA] Response:", url, "status=", res.status, "ok=", res.ok);
   if (!res.ok) throw new Error(`WhatsApp Cloud API returned ${res.status}`);
   return { ok: true, missingEnvVars: [], error: null };
 }

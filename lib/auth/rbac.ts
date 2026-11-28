@@ -75,8 +75,8 @@ export function can(role: UserRole, permission: keyof Permissions): boolean {
   return ROLE_PERMISSIONS[role][permission];
 }
 
-// Mock session — replace with NextAuth in production
-export const MOCK_SESSION: { user: import("@/types").User } = {
+// Default CEO operator session for server-side audit logging
+export const DEFAULT_SESSION: { user: import("@/types").User } = {
   user: {
     id: "usr-001",
     name: "Sai Chaitanya",

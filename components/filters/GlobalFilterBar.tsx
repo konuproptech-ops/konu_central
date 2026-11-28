@@ -1,6 +1,6 @@
 "use client";
 import { useFilterStore } from "@/lib/filters/filterStore";
-import type { DataMode, DatePreset } from "@/types";
+import type { DatePreset } from "@/types";
 import { cn } from "@/lib/utils";
 import { Calendar, Check, CloudUpload, Database, Download, LogIn, SlidersHorizontal, X } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
@@ -22,12 +22,6 @@ const EXTRA_PRESETS: { label: string; title: string; value: DatePreset }[] = [
   { label: "Quarter-to-Date", title: "Quarter-to-Date (QTD)",  value: "qtd"       },
 ];
 
-const DEFAULT_OWNERS    = ["Ravi K.", "Priya S.", "Arjun M.", "Deepa R.", "Kiran B."];
-const DEFAULT_SOURCES   = ["Meta Ads", "Google Ads", "Organic", "WhatsApp", "LinkedIn", "Direct", "Unattributed"];
-const DEFAULT_SERVICES  = ["MySecure", "K-Report", "Verified Listing", "Advisory", "Home Loan"];
-const DEFAULT_MARKETS   = ["Kokapet", "Neopolis", "Financial District", "Narsingi", "Manchirevula"];
-const DEFAULT_CAMPAIGNS = ["cmp-1", "cmp-2", "cmp-3", "cmp-4", "cmp-5", "cmp-6", "cmp-7"];
-
 export default function GlobalFilterBar() {
   const {
     datePreset, setDatePreset,
@@ -37,19 +31,16 @@ export default function GlobalFilterBar() {
     campaigns, setCampaigns,
     microMarkets, setMicroMarkets,
     serviceInterests, setServiceInterests,
-    dataMode, setDataMode,
     activeRole,
     availableOptions,
     resetFilters,
   } = useFilterStore();
 
-  const ownerOptions = availableOptions?.owners.length ? availableOptions.owners : DEFAULT_OWNERS;
-  const sourceOptions = availableOptions?.sources.length ? availableOptions.sources : DEFAULT_SOURCES;
-  const marketOptions = availableOptions?.markets.length ? availableOptions.markets : DEFAULT_MARKETS;
-  const serviceOptions = availableOptions?.services.length ? availableOptions.services : DEFAULT_SERVICES;
-  const campaignOptions = availableOptions?.campaigns.length
-    ? availableOptions.campaigns.map((c) => c.id)
-    : DEFAULT_CAMPAIGNS;
+  const ownerOptions = availableOptions?.owners ?? [];
+  const sourceOptions = availableOptions?.sources ?? [];
+  const marketOptions = availableOptions?.markets ?? [];
+  const serviceOptions = availableOptions?.services ?? [];
+  const campaignOptions = availableOptions?.campaigns.map((c) => c.id) ?? [];
 
   const [showCustomPicker, setShowCustomPicker] = useState(false);
   const [showFiltersPopover, setShowFiltersPopover] = useState(false);
@@ -88,7 +79,6 @@ export default function GlobalFilterBar() {
     if (campaigns.length) params.set("campaigns", campaigns.join(","));
     if (serviceInterests.length) params.set("services", serviceInterests.join(","));
     if (microMarkets.length) params.set("markets", microMarkets.join(","));
-    params.set("mode", dataMode);
     params.set("role", activeRole);
     params.set("type", "leads");
     window.location.href = `/api/export?${params.toString()}`;
@@ -284,23 +274,11 @@ export default function GlobalFilterBar() {
           )}
         </div>
 
-        {/* Right group: Date range readout + Data Mode + Export + Sign In / DB Status */}
+        {/* Right group: Date range readout + Export + Sign In / DB Status */}
         <div className="flex items-center gap-2 ml-auto flex-shrink-0">
           <span className="hidden 2xl:inline-flex items-center gap-1.5 text-xs text-text-tertiary tabular-nums">
             {format(dateRange.from, "d MMM")} – {format(dateRange.to, "d MMM yyyy")} · IST
           </span>
-
-          <select
-            value={dataMode}
-            onChange={(e) => setDataMode(e.target.value as DataMode)}
-            aria-label="Data mode"
-            title="Switch between Auto (Live + Demo fallback), Demo Mock Data, or Live Connectors Only"
-            className="px-2.5 py-1.5 text-xs font-medium border border-surface-border rounded-lg bg-surface text-text-secondary hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/20"
-          >
-            <option value="auto">Auto mode</option>
-            <option value="demo">Demo mode</option>
-            <option value="live-only">Live only</option>
-          </select>
 
           {canExport && (
             <button

@@ -1,8 +1,3 @@
-import {
-  MOCK_CAMPAIGNS, MOCK_DEALS, MOCK_FORECAST_VS_ACTUAL, MOCK_LANDING_PAGES,
-  MOCK_LEADS, MOCK_ORGANIC_SEARCH, MOCK_PLATFORM_DIAGNOSTICS, MOCK_TARGETS,
-  MOCK_WHATSAPP_FUNNEL,
-} from "@/mocks/data";
 import { fetchZohoSalesData, getZohoMissingEnv } from "@/lib/connectors/zohoCrm";
 import { fetchMetaCampaignInsights, getMetaMissingEnv } from "@/lib/connectors/metaAds";
 import { fetchGoogleAdsCampaigns, getGoogleAdsMissingEnv } from "@/lib/connectors/googleAds";
@@ -22,8 +17,8 @@ import { HISTORICAL_BASELINE } from "@/lib/data/historicalBaseline";
 import { SALES_REPORT_NOV_2026 } from "@/lib/data/salesReportNov2026";
 import type {
   AttributionModel, CampaignSpend, DashboardAlert, DataMode, DataOriginStatus, DataSource,
-  Deal, ExcelNormalizedRecord, FunnelCohort, KPIBreakdownItem, KPIValue, LandingPageMetric, Lead,
-  OrganicSearchMetric, PlatformDiagnostic, RAGStatus, TrendPoint,
+  Deal, ExcelNormalizedRecord, ForecastPoint, FunnelCohort, KPIBreakdownItem, KPIValue,
+  LandingPageMetric, Lead, OrganicSearchMetric, PlatformDiagnostic, RAGStatus, TrendPoint,
 } from "@/types";
 
 export interface QueryFilters {
@@ -57,7 +52,7 @@ export interface DashboardPayload {
     bookings: number;
     overdue: number;
   }>;
-  forecastVsActual: typeof MOCK_FORECAST_VS_ACTUAL;
+  forecastVsActual: ForecastPoint[];
   platformDiagnostics: PlatformDiagnostic[];
   organicSearch: OrganicSearchMetric[];
   landingPages: LandingPageMetric[];
@@ -105,12 +100,12 @@ export async function getDataSourcesStatus(): Promise<DataSource[]> {
     {
       code: "ZCRM",
       name: "Zoho CRM",
-      status: zcrmMissing.length === 0 ? "connected" : "mock",
-      dataStatus: zcrmMissing.length === 0 ? "incomplete" : "unavailable",
+      status: zcrmMissing.length === 0 ? "connected" : "pending",
+      dataStatus: zcrmMissing.length === 0 ? "incomplete" : "pending",
       retrievalSummary:
         zcrmMissing.length === 0
           ? "Connected · Pulling live leads & deals, but 12 custom UTM/funnel fields are missing in Zoho CRM"
-          : "Credentials missing — running on demo fallback",
+          : "Pending setup — Zoho CRM credentials missing",
       lastSync: zcrmMissing.length === 0 ? nowIso : null,
       feedClass: "A1",
       wave: 1,
@@ -311,29 +306,24 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
   allDeals: Deal[];
 }> {
   const sources = await getDataSourcesStatus();
-  const useMock = filters.dataMode === "demo";
-  const liveOnly = filters.dataMode === "live-only";
   const nowIso = new Date().toISOString();
 
   let leads: Lead[] = [];
   let deals: Deal[] = [];
-  let campaigns: CampaignSpend[] = [];
-  const targets: Record<string, number> = useMock ? { ...MOCK_TARGETS } : {};
+  const campaigns: CampaignSpend[] = [];
+  const targets: Record<string, number> = {};
   let hasExcelTargets = false;
   let landingPages: LandingPageMetric[] = [];
-  let platformDiagnostics: PlatformDiagnostic[] = [];
-  let organicSearch: OrganicSearchMetric[] = [];
-  let isAnyMock = false;
-  let zcrmIsMock = true;
+  const platformDiagnostics: PlatformDiagnostic[] = [];
+  const organicSearch: OrganicSearchMetric[] = [];
 
-  // 1. Zoho CRM (Leads & Deals)
+  // 1. Zoho CRM (Leads & Deals) — Live only (no mock fallback)
   const zcrmConfigured = getZohoMissingEnv().length === 0;
-  if (!useMock && zcrmConfigured) {
+  if (zcrmConfigured) {
     try {
       const zohoData = await cachedFetch("zcrm-sales", 120_000, fetchZohoSalesData);
       leads = zohoData.leads;
       deals = zohoData.deals;
-      zcrmIsMock = false;
       recordSyncRun({
         sourceCode: "ZCRM",
         startedAt: nowIso,
@@ -344,28 +334,20 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Zoho sync failed";
+      console.error("[Engine] Zoho CRM fetch failed:", msg);
       const zSrc = sources.find((s) => s.code === "ZCRM");
       if (zSrc) {
         zSrc.status = "error";
         zSrc.errorMessage = msg;
       }
-      if (!liveOnly) {
-        leads = MOCK_LEADS;
-        deals = MOCK_DEALS;
-        isAnyMock = true;
-      }
     }
-  } else if (!liveOnly) {
-    leads = MOCK_LEADS;
-    deals = MOCK_DEALS;
-    isAnyMock = true;
   }
 
   // 2. Microsoft SharePoint / Excel Workbooks (Targets, Enrichment & Operational Logs)
   // Zoho CRM remains the primary source of truth; Excel enriches missing fields without double-counting.
   let syncedExcelRecords: ExcelNormalizedRecord[] = [];
   ensureExcelSchedulerStarted();
-  if (!useMock && getMicrosoftExcelMissingEnv().length === 0) {
+  if (getMicrosoftExcelMissingEnv().length === 0) {
     try {
       await cachedFetch("m365-excel-sync", 300_000, () => syncAllExcelWorkbooks("auto"));
       const excelRecords = getSyncedExcelRecords();
@@ -498,10 +480,10 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     }
   }
 
-  // 3. Meta Ads & Google Ads
+  // 3. Meta Ads & Google Ads — Live only (no mock fallback)
   const metaConfigured = getMetaMissingEnv().length === 0;
   const gadsConfigured = getGoogleAdsMissingEnv().length === 0;
-  if (!useMock && metaConfigured) {
+  if (metaConfigured) {
     try {
       const meta = await cachedFetch(`meta-${filters.from.slice(0, 10)}-${filters.to.slice(0, 10)}`, 120_000, () =>
         fetchMetaCampaignInsights(filters.from, filters.to),
@@ -509,6 +491,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       campaigns.push(...meta.campaigns);
       if (meta.diagnostic) platformDiagnostics.push(meta.diagnostic);
     } catch (err) {
+      console.error("[Engine] Meta Ads fetch failed:", err);
       const s = sources.find((x) => x.code === "META");
       if (s) {
         s.status = "error";
@@ -516,7 +499,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       }
     }
   }
-  if (!useMock && gadsConfigured) {
+  if (gadsConfigured) {
     try {
       const gads = await cachedFetch(`gads-${filters.from.slice(0, 10)}-${filters.to.slice(0, 10)}`, 120_000, () =>
         fetchGoogleAdsCampaigns(filters.from, filters.to),
@@ -524,6 +507,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       campaigns.push(...gads.campaigns);
       if (gads.diagnostic) platformDiagnostics.push(gads.diagnostic);
     } catch (err) {
+      console.error("[Engine] Google Ads fetch failed:", err);
       const s = sources.find((x) => x.code === "GADS");
       if (s) {
         s.status = "error";
@@ -531,15 +515,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       }
     }
   }
-  if (campaigns.length === 0 && !liveOnly) {
-    campaigns = MOCK_CAMPAIGNS;
-    platformDiagnostics = MOCK_PLATFORM_DIAGNOSTICS;
-    organicSearch = MOCK_ORGANIC_SEARCH;
-    isAnyMock = true;
-  }
 
-  // 4. GA4 Landing Pages
-  if (!useMock && getGa4MissingEnv().length === 0) {
+  // 4. GA4 Landing Pages — Live only (no mock fallback)
+  if (getGa4MissingEnv().length === 0) {
     try {
       landingPages = await cachedFetch(`ga4-${filters.from.slice(0, 10)}-${filters.to.slice(0, 10)}`, 180_000, () =>
         fetchGa4LandingPages(filters.from, filters.to),
@@ -553,21 +531,19 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             ? `Verified · ${landingPages.length} landing pages tracked`
             : "Connected · 0 landing-page rows returned for selected period";
       }
-    } catch {
-      if (!liveOnly) landingPages = MOCK_LANDING_PAGES;
+    } catch (err) {
+      console.error("[Engine] GA4 fetch failed:", err);
     }
-  } else if (!liveOnly) {
-    landingPages = MOCK_LANDING_PAGES;
   }
 
   // Update live source counters on DataSource summary
   const zSrcFinal = sources.find((s) => s.code === "ZCRM");
-  if (zSrcFinal && !zcrmIsMock) {
+  if (zSrcFinal && zcrmConfigured) {
     zSrcFinal.recordsSynced = leads.length + deals.length;
   }
   const mSrcFinal = sources.find((s) => s.code === "META");
-  if (mSrcFinal && !useMock && metaConfigured) {
-    const liveMetaCount = campaigns.filter((c) => !c.isMock && c.platform === "Meta").length;
+  if (mSrcFinal && metaConfigured) {
+    const liveMetaCount = campaigns.filter((c) => c.platform === "Meta").length;
     mSrcFinal.recordsSynced = liveMetaCount;
     mSrcFinal.dataStatus = liveMetaCount > 0 ? "verified" : "incomplete";
     mSrcFinal.retrievalSummary =
@@ -660,19 +636,17 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     return true;
   });
 
-  // Scale campaign spend slightly by date window ratio when using mock campaigns (representing 30d baseline)
   const windowDays = Math.max(1, Math.round(durationMs / 86400000));
-  const mockScale = isAnyMock ? Math.min(3, Math.max(0.1, windowDays / 30)) : 1;
 
   const adjustedCampaigns: CampaignSpend[] = filteredCampaigns.map((c) => {
     const campLeads = curLeads.filter((l) => l.campaign === c.campaignId);
     const campDeals = curWonDeals.filter((d) => d.campaign === c.campaignId);
     const campVisits = curVisitsCompleted.filter((d) => d.campaign === c.campaignId);
-    const spend = Math.round(c.spend * (c.isMock ? mockScale : 1));
-    const leadCount = c.isMock ? Math.max(campLeads.length, Math.round(c.leads * mockScale * 0.4)) : (campLeads.length || c.leads);
-    const qlCount = c.isMock ? Math.max(campLeads.filter((l) => l.qualifiedFlag).length, Math.round(c.qualifiedLeads * mockScale * 0.4)) : campLeads.filter((l) => l.qualifiedFlag).length || c.qualifiedLeads;
-    const visitCount = c.isMock ? Math.max(campVisits.length, Math.round(c.siteVisits * mockScale * 0.4)) : campVisits.length || c.siteVisits;
-    const bookingCount = c.isMock ? Math.max(campDeals.length, Math.round(c.bookings * mockScale * 0.4)) : campDeals.length || c.bookings;
+    const spend = Math.round(c.spend);
+    const leadCount = campLeads.length || c.leads;
+    const qlCount = campLeads.filter((l) => l.qualifiedFlag).length || c.qualifiedLeads;
+    const visitCount = campVisits.length || c.siteVisits;
+    const bookingCount = campDeals.length || c.bookings;
 
     return {
       ...c,
@@ -745,14 +719,13 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
 
   const scaledTarget = (id: string): number | null => {
     const base = targets[id];
-    if (base == null || base <= 0) return null;
-    if (!useMock && !hasExcelTargets) return null;
+    if (base == null || base <= 0 || !hasExcelTargets) return null;
     return Math.round(base * Math.max(0.05, windowDays / 30));
   };
 
   // Compute live operational counts from synced SharePoint Excel workbook when live Zoho custom fields are absent
   const excelOpsSummary = (() => {
-    if (zcrmIsMock || syncedExcelRecords.length === 0) return null;
+    if (syncedExcelRecords.length === 0) return null;
     const normPhone = (p?: string | null) => (p || "").replace(/\D/g, "").slice(-10);
     const normName = (n?: string | null) => (n || "").trim().toLowerCase().replace(/\s+/g, " ");
     const map = new Map<string, { contacted: boolean; qualified: boolean; visitSched: boolean; visitComp: boolean; booked: boolean }>();
@@ -811,7 +784,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
   const prevUnattributedCount = prevLeads.filter((l) => l.source === "Unattributed" || (!l.utmSource && !l.source)).length;
   const m15Prev = prevTotalLeads > 0 ? Number(((prevUnattributedCount / prevTotalLeads) * 100).toFixed(1)) : null;
 
-  const useExcelLiveOps = !zcrmIsMock && curContacted.length === 0 && excelOpsSummary != null && excelOpsSummary.contacted > 0;
+  const useExcelLiveOps = curContacted.length === 0 && excelOpsSummary != null && excelOpsSummary.contacted > 0;
 
   const s01Target = scaledTarget("S-01");
   const s04Target = scaledTarget("S-04");
@@ -831,9 +804,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           trend: buildTrend(curLeads.map((l) => ({ date: l.createdAt, val: 1 })), fromMs, toMs),
           ragStatus: s01Target ? evalRagHigher(totalLeads, s01Target) : "green",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM",
+          dataStatus: "verified",
           breakdown: leadBreakdowns,
         }
       : makeNoDataKpi("S-01", "Zoho CRM", "No enquiry records retrieved from Zoho CRM in this window.", "incomplete"),
@@ -849,9 +822,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           trend: buildTrend(curContacted.map((l) => ({ date: l.createdAt, val: Math.round((new Date(l.firstContactTime!).getTime() - new Date(l.createdAt).getTime()) / 60000) })), fromMs, toMs),
           ragStatus: s02Val <= 5 ? "green" : s02Val <= 15 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM + WhatsApp",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM + WhatsApp",
+          dataStatus: "verified",
           breakdown: leadBreakdowns,
         }
       : makeNoDataKpi(
@@ -881,7 +854,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           sourceLabel: "Live CRM + SharePoint Excel",
           dataStatus: "calculated",
         }
-      : hasSalesData && s03Val != null && (zcrmIsMock || curContacted.length > 0)
+      : hasSalesData && s03Val != null && curContacted.length > 0
         ? {
             parameterId: "S-03",
             value: s03Val,
@@ -892,9 +865,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             trend: buildTrend(curContacted.map((l) => ({ date: l.createdAt, val: 1 })), fromMs, toMs),
             ragStatus: s03Val >= 70 ? "green" : s03Val >= 55 ? "amber" : "red",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "verified",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "verified",
             breakdown: leadBreakdowns,
           }
         : makeNoDataKpi(
@@ -919,7 +892,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           sourceLabel: "Live CRM + SharePoint Excel",
           dataStatus: "verified",
         }
-      : hasSalesData && (zcrmIsMock || s04Val > 0)
+      : hasSalesData && s04Val > 0
         ? {
             parameterId: "S-04",
             value: s04Val,
@@ -930,9 +903,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             trend: buildTrend(curQualified.map((l) => ({ date: l.createdAt, val: 1 })), fromMs, toMs),
             ragStatus: s04Target ? evalRagHigher(s04Val, s04Target) : "green",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "verified",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "verified",
             breakdown: computeBreakdowns(curQualified.map((l) => ({ ...l, source: getLeadSourceByModel(l) })), () => 1),
           }
         : makeNoDataKpi(
@@ -973,9 +946,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             trend: buildTrend(curQualified.map((l) => ({ date: l.createdAt, val: 1 })), fromMs, toMs),
             ragStatus: s05Val >= 35 ? "green" : s05Val >= 25 ? "amber" : "red",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "calculated",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "calculated",
           }
         : makeNoDataKpi(
             "S-05",
@@ -998,7 +971,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           sourceLabel: "Live SharePoint Excel",
           dataStatus: "verified",
         }
-      : hasSalesData && (zcrmIsMock || curVisitsScheduled.length > 0)
+      : hasSalesData && curVisitsScheduled.length > 0
         ? {
             parameterId: "S-06",
             value: curVisitsScheduled.length,
@@ -1006,11 +979,11 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             numerator: curVisitsScheduled.length,
             denominator: s04Val,
             trend: buildTrend(curVisitsScheduled.map((d) => ({ date: d.siteVisitScheduledDate!, val: 1 })), fromMs, toMs),
-            ragStatus: curVisitsScheduled.length > 0 ? "green" : "amber",
+            ragStatus: "green",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "verified",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "verified",
           }
         : makeNoDataKpi(
             "S-06",
@@ -1034,7 +1007,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           sourceLabel: "Live SharePoint Excel",
           dataStatus: "verified",
         }
-      : hasSalesData && (zcrmIsMock || curVisitsCompleted.length > 0)
+      : hasSalesData && curVisitsCompleted.length > 0
         ? {
             parameterId: "S-07",
             value: curVisitsCompleted.length,
@@ -1045,9 +1018,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             trend: buildTrend(curVisitsCompleted.map((d) => ({ date: d.siteVisitCompletedDate!, val: 1 })), fromMs, toMs),
             ragStatus: s07Target ? evalRagHigher(curVisitsCompleted.length, s07Target) : "green",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "verified",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "verified",
           }
         : makeNoDataKpi(
             "S-07",
@@ -1056,20 +1029,20 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             "incomplete",
           ),
 
-    "S-08": hasSalesData && (zcrmIsMock || (curWonDeals.length > 0 && s08Val > 0))
+    "S-08": hasSalesData && curWonDeals.length > 0 && s08Val > 0
       ? {
           parameterId: "S-08",
           value: s08Val,
-          previousValue: zcrmIsMock || prevWonDeals.length > 0 ? s08Prev : null,
+          previousValue: prevWonDeals.length > 0 ? s08Prev : null,
           targetValue: s08Target,
           numerator: s08Val,
           denominator: curWonDeals.length,
           trend: buildTrend(curWonDeals.map((d) => ({ date: d.bookingDate!, val: d.amount })), fromMs, toMs),
           ragStatus: s08Target ? evalRagHigher(s08Val, s08Target, 1.0, 0.8) : "green",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "verified",
           breakdown: dealBreakdowns,
         }
       : makeNoDataKpi(
@@ -1081,19 +1054,19 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           "incomplete",
         ),
 
-    "S-09": hasSalesData && (zcrmIsMock || (activeOpenDeals.length > 0 && s09Val > 0))
+    "S-09": hasSalesData && activeOpenDeals.length > 0 && s09Val > 0
       ? {
           parameterId: "S-09",
           value: s09Val,
-          previousValue: zcrmIsMock ? Math.round(s09Val * 0.91) : null,
+          previousValue: null,
           numerator: s09Val,
           denominator: activeOpenDeals.length,
           trend: buildTrend(activeOpenDeals.map((d) => ({ date: d.createdAt, val: d.amount })), fromMs, toMs),
           ragStatus: "green",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "verified",
           breakdown: openBreakdowns,
         }
       : makeNoDataKpi(
@@ -1103,19 +1076,19 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           "incomplete",
         ),
 
-    "S-10": hasSalesData && (zcrmIsMock || (activeOpenDeals.length > 0 && s10Val > 0))
+    "S-10": hasSalesData && activeOpenDeals.length > 0 && s10Val > 0
       ? {
           parameterId: "S-10",
           value: Math.round(s10Val),
-          previousValue: zcrmIsMock ? Math.round(s10Val * 0.9) : null,
+          previousValue: null,
           numerator: Math.round(s10Val),
           denominator: s09Val,
           trend: buildTrend(activeOpenDeals.map((d) => ({ date: d.createdAt, val: Math.round(d.amount * (d.probability / 100)) })), fromMs, toMs),
           ragStatus: "green",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "calculated",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "calculated",
           breakdown: openBreakdowns,
         }
       : makeNoDataKpi(
@@ -1147,9 +1120,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
             trend: [],
             ragStatus: "green",
             asOf: nowIso,
-            isMockData: zcrmIsMock,
-            sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-            dataStatus: zcrmIsMock ? "historical" : "calculated",
+            isMockData: false,
+            sourceLabel: "Live Zoho CRM",
+            dataStatus: "calculated",
           }
         : makeNoDataKpi(
             "S-11",
@@ -1162,16 +1135,16 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       ? {
           parameterId: "S-12",
           value: s12Val,
-          previousValue: zcrmIsMock ? 22.8 : null,
+          previousValue: null,
           targetValue: 26,
           numerator: curWonDeals.length,
           denominator: decidedCount,
           trend: [],
           ragStatus: s12Val >= 26 ? "green" : s12Val >= 20 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "calculated",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "calculated",
         }
       : makeNoDataKpi(
           "S-12",
@@ -1184,16 +1157,16 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       ? {
           parameterId: "S-13",
           value: s13Val,
-          previousValue: zcrmIsMock ? s13Val + 2 : null,
+          previousValue: null,
           targetValue: 18,
           numerator: s13Val,
           denominator: curWonDeals.length,
           trend: [],
           ragStatus: s13Val <= 18 ? "green" : s13Val <= 25 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "calculated",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "calculated",
         }
       : makeNoDataKpi(
           "S-13",
@@ -1202,7 +1175,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           "incomplete",
         ),
 
-    "S-14": hasSalesData && (zcrmIsMock || openDeals.length > 0)
+    "S-14": hasSalesData && openDeals.length > 0
       ? {
           parameterId: "S-14",
           value: stale60Deals.length,
@@ -1211,9 +1184,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           trend: [],
           ragStatus: stale60Deals.length <= 5 ? "green" : stale60Deals.length <= 15 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "verified",
         }
       : makeNoDataKpi(
           "S-14",
@@ -1222,19 +1195,19 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           "incomplete",
         ),
 
-    "S-15": hasSalesData && (zcrmIsMock || openDeals.length > 0)
+    "S-15": hasSalesData && openDeals.length > 0
       ? {
           parameterId: "S-15",
           value: overdueDeals.length,
-          previousValue: zcrmIsMock ? Math.max(0, overdueDeals.length - 2) : null,
+          previousValue: null,
           numerator: overdueDeals.length,
           denominator: openDeals.length,
           trend: [],
           ragStatus: overdueDeals.length <= 8 ? "green" : overdueDeals.length <= 16 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Tasks",
-          dataStatus: zcrmIsMock ? "historical" : "verified",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Tasks",
+          dataStatus: "verified",
         }
       : makeNoDataKpi(
           "S-15",
@@ -1252,9 +1225,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           trend: [],
           ragStatus: s16Val === 0 ? "green" : s16Val <= 10 ? "amber" : "red",
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Deals",
-          dataStatus: zcrmIsMock ? "historical" : "calculated",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Deals",
+          dataStatus: "calculated",
         }
       : makeNoDataKpi(
           "S-16",
@@ -1263,7 +1236,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           "incomplete",
         ),
 
-    "S-18": hasSalesData && s08Target != null && (zcrmIsMock || curWonDeals.length > 0)
+    "S-18": hasSalesData && s08Target != null && curWonDeals.length > 0
       ? {
           parameterId: "S-18",
           value: Number(((s08Val / Math.max(1, s08Target)) * 100).toFixed(1)),
@@ -1273,9 +1246,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
           trend: [],
           ragStatus: evalRagHigher(s08Val, s08Target),
           asOf: nowIso,
-          isMockData: zcrmIsMock,
-          sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM Forecast",
-          dataStatus: zcrmIsMock ? "historical" : "calculated",
+          isMockData: false,
+          sourceLabel: "Live Zoho CRM Forecast",
+          dataStatus: "calculated",
         }
       : makeNoDataKpi(
           "S-18",
@@ -1305,22 +1278,20 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       )
     : [];
 
-  const campaignsAreMock = adjustedCampaigns.some((c) => c.isMock);
-
   kpis["M-01"] = hasMarketingSpend
     ? {
         parameterId: "M-01",
         value: totalSpend,
-        previousValue: campaignsAreMock ? Math.round(totalSpend * 0.88) : null,
+        previousValue: null,
         targetValue: proratedBudget,
         numerator: totalSpend,
         denominator: proratedBudget,
         trend: spendTrend,
         ragStatus: budgetPace != null ? (budgetPace >= 90 && budgetPace <= 110 ? "green" : budgetPace >= 80 && budgetPace <= 120 ? "amber" : "red") : "green",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads (ex-GST)",
-        dataStatus: campaignsAreMock ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads (ex-GST)",
+        dataStatus: "verified",
       }
     : makeNoDataKpi("M-01", "Meta Ads + Google Ads", "No ad spend recorded in connected ad accounts for this window.", "incomplete");
 
@@ -1328,16 +1299,16 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     ? {
         parameterId: "M-02",
         value: budgetPace,
-        previousValue: campaignsAreMock ? 88.5 : null,
+        previousValue: null,
         targetValue: 100,
         numerator: totalSpend,
         denominator: proratedBudget,
         trend: [],
         ragStatus: budgetPace >= 90 && budgetPace <= 110 ? "green" : budgetPace >= 80 && budgetPace <= 120 ? "amber" : "red",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads + Excel Budget",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads + Excel Budget",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-02",
@@ -1355,9 +1326,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: zcrmIsMock,
-        sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-        dataStatus: zcrmIsMock ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Zoho CRM",
+        dataStatus: "verified",
         breakdown: leadBreakdowns,
       }
     : makeNoDataKpi("M-03", "Zoho CRM", "No enquiry source records available in this window.", "incomplete");
@@ -1366,15 +1337,15 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     ? {
         parameterId: "M-04",
         value: cpl,
-        previousValue: campaignsAreMock ? Math.round(cpl * 1.04) : null,
+        previousValue: null,
         numerator: totalSpend,
         denominator: paidLeads,
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-04",
@@ -1387,16 +1358,16 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     ? {
         parameterId: "M-05",
         value: cpql,
-        previousValue: campaignsAreMock ? Math.round(cpql * 0.95) : null,
+        previousValue: null,
         targetValue: targets["M-05"] ?? null,
         numerator: totalSpend,
         denominator: paidQL,
         trend: [],
         ragStatus: targets["M-05"] ? evalRagLower(cpql, targets["M-05"]) : "green",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads + Zoho CRM",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads + Zoho CRM",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-05",
@@ -1414,9 +1385,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads + Zoho CRM",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads + Zoho CRM",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-06",
@@ -1429,16 +1400,16 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
     ? {
         parameterId: "M-07",
         value: cac,
-        previousValue: campaignsAreMock ? Math.round(cac * 1.07) : null,
+        previousValue: null,
         targetValue: targets["M-07"] ?? null,
         numerator: totalSpend,
         denominator: paidBookings,
         trend: [],
         ragStatus: targets["M-07"] ? evalRagLower(cac, targets["M-07"]) : "green",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads + Zoho CRM",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads + Zoho CRM",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-07",
@@ -1456,9 +1427,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: qlRateByCamp >= 25 ? "green" : qlRateByCamp >= 18 ? "amber" : "red",
         asOf: nowIso,
-        isMockData: campaignsAreMock,
-        sourceLabel: campaignsAreMock ? "Demo dataset" : "Live Meta Ads + Zoho CRM",
-        dataStatus: campaignsAreMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads + Zoho CRM",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi(
         "M-08",
@@ -1477,9 +1448,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: metaDiag.frequency && metaDiag.frequency > 3 ? "amber" : "green",
         asOf: nowIso,
-        isMockData: metaDiag.isMock,
-        sourceLabel: metaDiag.isMock ? "Demo dataset" : "Live Meta Ads",
-        dataStatus: metaDiag.isMock ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Meta Ads",
+        dataStatus: "verified",
       }
     : makeNoDataKpi("M-09", "Meta Ads", "No live Meta ad delivery diagnostics returned for this period.", "incomplete");
 
@@ -1494,9 +1465,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: getGa4MissingEnv().length > 0,
-        sourceLabel: getGa4MissingEnv().length > 0 ? "Demo dataset" : "Live Google Analytics 4",
-        dataStatus: getGa4MissingEnv().length > 0 ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Google Analytics 4",
+        dataStatus: "verified",
       }
     : makeNoDataKpi(
         "M-10",
@@ -1521,9 +1492,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: isAnyMock,
-        sourceLabel: isAnyMock ? "Demo dataset" : "Live Google Search Console",
-        dataStatus: isAnyMock ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Google Search Console",
+        dataStatus: "verified",
       }
     : makeNoDataKpi(
         "M-12",
@@ -1541,9 +1512,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: nowIso,
-        isMockData: platformDiagnostics.every((p) => p.isMock),
-        sourceLabel: platformDiagnostics.every((p) => p.isMock) ? "Demo dataset" : "Live Meta Reach",
-        dataStatus: platformDiagnostics.every((p) => p.isMock) ? "historical" : "verified",
+        isMockData: false,
+        sourceLabel: "Live Meta Reach",
+        dataStatus: "verified",
       }
     : makeNoDataKpi("M-13", "Meta Ads / Instagram", "No social reach metrics returned in this period.", "incomplete");
 
@@ -1555,7 +1526,7 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         { stage: "Replied", count: wabaLive.replied },
         { stage: "Handed to Sales", count: wabaLive.handedToSales },
       ]
-    : (useMock ? MOCK_WHATSAPP_FUNNEL : []);
+    : [];
 
   kpis["M-14"] = whatsappFunnel.length > 0
     ? {
@@ -1566,9 +1537,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: "green",
         asOf: wabaLive.lastEventAt || nowIso,
-        isMockData: !wabaLive.lastEventAt,
-        sourceLabel: wabaLive.lastEventAt ? "Live WhatsApp Business" : "Demo dataset",
-        dataStatus: wabaLive.lastEventAt ? "verified" : "historical",
+        isMockData: false,
+        sourceLabel: "Live WhatsApp Business",
+        dataStatus: "verified",
       }
     : makeNoDataKpi(
         "M-14",
@@ -1588,9 +1559,9 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
         trend: [],
         ragStatus: m15Val < 10 ? "green" : m15Val <= 15 ? "amber" : "red",
         asOf: nowIso,
-        isMockData: zcrmIsMock,
-        sourceLabel: zcrmIsMock ? "Demo dataset" : "Live Zoho CRM",
-        dataStatus: zcrmIsMock ? "historical" : "calculated",
+        isMockData: false,
+        sourceLabel: "Live Zoho CRM",
+        dataStatus: "calculated",
       }
     : makeNoDataKpi("M-15", "Zoho CRM", "No enquiries available to assess source completeness.", "incomplete");
 
@@ -2043,14 +2014,14 @@ export async function buildSalesMarketingDashboard(filters: QueryFilters): Promi
       pipelineAgeing: ageingBuckets,
       lossReasons,
       ownerSummary,
-      forecastVsActual: liveOnly ? [] : MOCK_FORECAST_VS_ACTUAL,
+      forecastVsActual: [],
       platformDiagnostics,
       organicSearch,
       landingPages,
       whatsappFunnel,
       alerts,
       sources,
-      isUsingMockData: isAnyMock,
+      isUsingMockData: false,
       filterOptions,
       asOf: nowIso,
     },

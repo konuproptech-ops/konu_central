@@ -109,10 +109,15 @@ export default function DataTrustPage() {
 
   const loadStatus = useCallback(async () => {
     try {
+      const statusUrl = "/api/integrations/status";
+      const excelUrl = "/api/excel";
+      console.log("[DataTrust] Fetching URL:", statusUrl);
+      console.log("[DataTrust] Fetching URL:", excelUrl);
       const [statusRes, excelRes] = await Promise.all([
-        fetch("/api/integrations/status", { cache: "no-store" }),
-        fetch("/api/excel", { cache: "no-store" }),
+        fetch(statusUrl, { cache: "no-store" }),
+        fetch(excelUrl, { cache: "no-store" }),
       ]);
+      console.log("[DataTrust] Response:", statusUrl, "status=", statusRes.status, "|", excelUrl, "status=", excelRes.status);
       if (statusRes.ok) {
         const json = await statusRes.json();
         setSources(json.sources || []);
@@ -205,7 +210,10 @@ export default function DataTrustPage() {
     setArchivingLive(true);
     setSnapshotNotice(null);
     try {
-      const res = await fetch("/api/dashboard?mode=live-only", { cache: "no-store" });
+      const url = "/api/dashboard";
+      console.log("[DataTrust] Fetching URL:", url);
+      const res = await fetch(url, { cache: "no-store" });
+      console.log("[DataTrust] Response:", url, "status=", res.status, "ok=", res.ok);
       if (!res.ok) throw new Error("Could not load live metrics");
       const payload = await res.json();
       const saved = await archiveLiveDashboardToFirebase(user, payload);
@@ -232,11 +240,14 @@ export default function DataTrustPage() {
   const handleTest = async (code: string) => {
     setTestingCode(code);
     try {
-      const res = await fetch("/api/integrations/test", {
+      const url = "/api/integrations/test";
+      console.log("[DataTrust] Fetching URL:", url, `(POST test ${code})`);
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceCode: code }),
       });
+      console.log("[DataTrust] Response:", url, "status=", res.status, "ok=", res.ok);
       const json = await res.json();
       if (json.requiredFieldsChecked) {
         setZohoFields(json.requiredFieldsChecked);
@@ -273,7 +284,9 @@ export default function DataTrustPage() {
     setAddingWb(true);
     setExcelNotice(null);
     try {
-      const res = await fetch("/api/excel", {
+      const url = "/api/excel";
+      console.log("[DataTrust] Fetching URL:", url, "(POST upsert workbook)");
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -283,6 +296,7 @@ export default function DataTrustPage() {
           category: newWbCategory,
         }),
       });
+      console.log("[DataTrust] Response:", url, "status=", res.status, "ok=", res.ok);
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setExcelNotice({ ok: false, msg: json.error || "Could not add SharePoint link" });
@@ -307,11 +321,14 @@ export default function DataTrustPage() {
     setDiscoveringId(wbId);
     setExcelNotice(null);
     try {
-      const res = await fetch("/api/excel", {
+      const url = "/api/excel";
+      console.log("[DataTrust] Fetching URL:", url, `(POST discover ${wbId})`);
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "discover", id: wbId }),
       });
+      console.log("[DataTrust] Response:", url, "status=", res.status, "ok=", res.ok);
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setExcelNotice({ ok: false, msg: json.error || "Schema discovery failed" });
@@ -338,7 +355,9 @@ export default function DataTrustPage() {
     if (headerName) nextMap[field] = headerName;
     else delete nextMap[field];
 
-    await fetch("/api/excel", {
+    const url = "/api/excel";
+    console.log("[DataTrust] Fetching URL:", url, "(POST update column mapping)");
+    const mapRes = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -351,15 +370,19 @@ export default function DataTrustPage() {
         columnMap: nextMap,
       }),
     });
+    console.log("[DataTrust] Response:", url, "status=", mapRes.status);
     await loadStatus();
   };
 
   const handleDeleteWorkbook = async (id: string) => {
-    await fetch("/api/excel", {
+    const url = "/api/excel";
+    console.log("[DataTrust] Fetching URL:", url, `(POST delete ${id})`);
+    const delRes = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "delete", id }),
     });
+    console.log("[DataTrust] Response:", url, "status=", delRes.status);
     await loadStatus();
   };
 
@@ -367,14 +390,20 @@ export default function DataTrustPage() {
     setSyncingExcel(true);
     setExcelNotice(null);
     try {
-      const res = await fetch("/api/sync/excel", { method: "POST" });
+      const syncUrl = "/api/sync/excel";
+      console.log("[DataTrust] Fetching URL:", syncUrl, "(POST manual Excel sync)");
+      const res = await fetch(syncUrl, { method: "POST" });
+      console.log("[DataTrust] Response:", syncUrl, "status=", res.status, "ok=", res.ok);
       const json = await res.json();
       await loadStatus();
 
       // Persist synced workbooks & sample normalized rows to Firebase Firestore when signed in
       let firestoreRowsSaved = 0;
       if (user && user.emailVerified) {
-        const excelRes = await fetch("/api/excel", { cache: "no-store" });
+        const excelUrl = "/api/excel";
+        console.log("[DataTrust] Fetching URL:", excelUrl);
+        const excelRes = await fetch(excelUrl, { cache: "no-store" });
+        console.log("[DataTrust] Response:", excelUrl, "status=", excelRes.status, "ok=", excelRes.ok);
         if (excelRes.ok) {
           const ex = await excelRes.json();
           const latestWbs: ExcelWorkbookConfig[] = ex.workbooks || [];
@@ -489,8 +518,7 @@ export default function DataTrustPage() {
                       <StatusPill
                         variant={
                           s.status === "connected" ? "green" :
-                          s.status === "error"     ? "red" :
-                          s.status === "mock"      ? "amber" : "pending"
+                          s.status === "error"     ? "red" : "pending"
                         }
                       >
                         {s.status}

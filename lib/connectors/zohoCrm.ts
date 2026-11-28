@@ -78,12 +78,15 @@ async function getZohoAccessToken(): Promise<string> {
     grant_type: "refresh_token",
   });
 
-  const res = await fetch(`${accountsOrigin}/oauth/v2/token`, {
+  const tokenUrl = `${accountsOrigin}/oauth/v2/token`;
+  console.log("[Zoho CRM] Fetching URL:", tokenUrl, "(POST OAuth token refresh)");
+  const res = await fetch(tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[Zoho CRM] Response:", tokenUrl, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     throw new Error(`Zoho OAuth refresh failed (${res.status})`);
@@ -115,16 +118,22 @@ export async function testZohoDiscovery() {
   const token = await getZohoAccessToken();
   const apiOrigin = validateHost(cfg.apiDomain, ALLOWED_API_HOSTS);
 
+  const leadsFieldsUrl = `${apiOrigin}/crm/v8/settings/fields?module=Leads`;
+  const dealsFieldsUrl = `${apiOrigin}/crm/v8/settings/fields?module=Deals`;
+  console.log("[Zoho CRM] Fetching URL:", leadsFieldsUrl);
+  console.log("[Zoho CRM] Fetching URL:", dealsFieldsUrl);
+
   const [leadsFieldsRes, dealsFieldsRes] = await Promise.all([
-    fetch(`${apiOrigin}/crm/v8/settings/fields?module=Leads`, {
+    fetch(leadsFieldsUrl, {
       headers: { Authorization: `Zoho-oauthtoken ${token}` },
       signal: AbortSignal.timeout(10_000),
     }),
-    fetch(`${apiOrigin}/crm/v8/settings/fields?module=Deals`, {
+    fetch(dealsFieldsUrl, {
       headers: { Authorization: `Zoho-oauthtoken ${token}` },
       signal: AbortSignal.timeout(10_000),
     }),
   ]);
+  console.log("[Zoho CRM] Response:", leadsFieldsUrl, "status=", leadsFieldsRes.status, "|", dealsFieldsUrl, "status=", dealsFieldsRes.status);
 
   if (!leadsFieldsRes.ok || !dealsFieldsRes.ok) {
     throw new Error(`Zoho metadata API returned ${leadsFieldsRes.status} / ${dealsFieldsRes.status}`);
@@ -186,10 +195,12 @@ async function fetchPaginatedModule(
   const rows: Array<Record<string, unknown>> = [];
   for (let page = 1; page <= maxPages; page++) {
     const url = `${apiOrigin}/crm/v8/${moduleName}?fields=${encodeURIComponent(fields)}&per_page=200&page=${page}&sort_by=Created_Time&sort_order=desc`;
+    console.log(`[Zoho CRM] Fetching ${moduleName} page ${page} URL:`, url);
     const res = await fetch(url, {
       headers: { Authorization: `Zoho-oauthtoken ${token}` },
       signal: AbortSignal.timeout(12_000),
     });
+    console.log(`[Zoho CRM] Response ${moduleName} page ${page}:`, url, "status=", res.status);
     if (res.status === 204) break;
     if (!res.ok) {
       if (moduleName === "Deals" && page === 1) return [];
@@ -199,6 +210,7 @@ async function fetchPaginatedModule(
       data?: Array<Record<string, unknown>>;
       info?: { more_records?: boolean };
     };
+    console.log(`[Zoho CRM] ${moduleName} page ${page} rows received:`, body.data?.length ?? 0);
     if (body.data?.length) rows.push(...body.data);
     if (!body.info?.more_records) break;
   }

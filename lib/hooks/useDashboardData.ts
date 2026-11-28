@@ -6,7 +6,7 @@ import type { DashboardPayload } from "@/lib/services/salesMarketingEngine";
 export function useDashboardQueryParams() {
   const {
     dateRange, owners, sources, campaigns, serviceInterests, microMarkets,
-    attributionModel, dataMode,
+    attributionModel,
   } = useFilterStore();
 
   const params = new URLSearchParams();
@@ -18,7 +18,6 @@ export function useDashboardQueryParams() {
   if (serviceInterests.length) params.set("services", serviceInterests.join(","));
   if (microMarkets.length) params.set("markets", microMarkets.join(","));
   params.set("attribution", attributionModel);
-  params.set("mode", dataMode);
 
   return params.toString();
 }
@@ -33,10 +32,14 @@ export function useDashboardData() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const url = `/api/dashboard?${queryString}`;
     try {
-      const res = await fetch(`/api/dashboard?${queryString}`, { cache: "no-store" });
+      console.log("[Dashboard] Fetching URL:", url);
+      const res = await fetch(url, { cache: "no-store" });
+      console.log("[Dashboard] Response:", url, "status=", res.status, "ok=", res.ok);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as DashboardPayload;
+      console.log("[Dashboard] Loaded payload:", { asOf: json.asOf, sources: json.sources?.length, campaigns: json.campaigns?.length });
       setData(json);
       const connected = (json.sources || [])
         .filter((s) => s.status === "connected")
@@ -45,6 +48,7 @@ export function useDashboardData() {
         setLiveMetadata(json.filterOptions, connected);
       }
     } catch (err) {
+      console.error("[Dashboard] Fetch failed:", url, err);
       setError(err instanceof Error ? err.message : "Failed to fetch dashboard data");
     } finally {
       setLoading(false);

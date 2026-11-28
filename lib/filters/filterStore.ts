@@ -58,7 +58,7 @@ const DEFAULT_STATE: FilterState = {
   serviceInterests: [],
   microMarkets: [],
   attributionModel: "first-touch",
-  dataMode: "auto",
+  dataMode: "live-only",
 };
 
 export const useFilterStore = create<FilterStore>((set) => ({

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { can, MOCK_SESSION } from "@/lib/auth/rbac";
+import { can, DEFAULT_SESSION } from "@/lib/auth/rbac";
 import { addAnnotation, getAnnotations, recordAuditEvent, updateAnnotationStatus } from "@/lib/services/auditStore";
 import type { AnnotationItem } from "@/types";
 
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const role = MOCK_SESSION.user.role;
+  const role = DEFAULT_SESSION.user.role;
   if (!can(role, "canAnnotate")) {
     return NextResponse.json({ error: "Only CEO role can create annotations" }, { status: 403 });
   }
@@ -39,10 +39,10 @@ export async function POST(req: NextRequest) {
       owner: owner.slice(0, 80),
       dueDate: dueDate.slice(0, 20),
       status: "open",
-      createdBy: MOCK_SESSION.user.name,
+      createdBy: DEFAULT_SESSION.user.name,
     });
 
-    recordAuditEvent(MOCK_SESSION.user.name, role, "create_annotation", `Added annotation on ${metricId} assigned to ${owner}`);
+    recordAuditEvent(DEFAULT_SESSION.user.name, role, "create_annotation", `Added annotation on ${metricId} assigned to ${owner}`);
     return NextResponse.json({ annotation: item }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const role = MOCK_SESSION.user.role;
+  const role = DEFAULT_SESSION.user.role;
   if (!can(role, "canAnnotate")) {
     return NextResponse.json({ error: "Only CEO role can update annotations" }, { status: 403 });
   }
@@ -63,7 +63,7 @@ export async function PATCH(req: NextRequest) {
     const updated = updateAnnotationStatus(body.id, body.status);
     if (!updated) return NextResponse.json({ error: "Annotation not found" }, { status: 404 });
 
-    recordAuditEvent(MOCK_SESSION.user.name, role, "update_annotation", `Updated ${body.id} status to ${body.status}`);
+    recordAuditEvent(DEFAULT_SESSION.user.name, role, "update_annotation", `Updated ${body.id} status to ${body.status}`);
     return NextResponse.json({ annotation: updated });
   } catch {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });

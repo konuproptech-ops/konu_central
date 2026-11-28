@@ -31,15 +31,22 @@ export default function RecordsPage() {
     params.set("role", activeRole);
     if (search.trim()) params.set("search", search.trim());
 
-    fetch(`/api/records?${params.toString()}`, { cache: "no-store" })
-      .then((r) => r.json())
+    const url = `/api/records?${params.toString()}`;
+    console.log("[Records] Fetching URL:", url);
+    fetch(url, { cache: "no-store" })
+      .then((r) => {
+        console.log("[Records] Response:", url, "status=", r.status, "ok=", r.ok);
+        return r.json();
+      })
       .then((json) => {
         setLeads(json.leads || []);
         setDeals(json.deals || []);
         setTotalLeads(json.totalLeads ?? 0);
         setTotalDeals(json.totalDeals ?? 0);
       })
-      .catch(() => {})
+      .catch((err) => {
+        console.error("[Records] Fetch failed:", url, err);
+      })
       .finally(() => setLoading(false));
   }, [queryString, activeRole, search]);
 

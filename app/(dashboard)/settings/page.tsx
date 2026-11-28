@@ -47,10 +47,17 @@ export default function SettingsPage() {
   const { user, authReady, signingIn, authError, signInWithGoogle, signOutUser } = useFirebaseAuth();
 
   useEffect(() => {
-    fetch("/api/integrations/status", { cache: "no-store" })
-      .then((r) => r.json())
+    const url = "/api/integrations/status";
+    console.log("[Settings] Fetching URL:", url);
+    fetch(url, { cache: "no-store" })
+      .then((r) => {
+        console.log("[Settings] Response:", url, "status=", r.status, "ok=", r.ok);
+        return r.json();
+      })
       .then((json) => setAuditLogs(json.auditLogs || []))
-      .catch(() => {});
+      .catch((err) => {
+        console.error("[Settings] Fetch failed:", url, err);
+      });
   }, []);
 
   return (

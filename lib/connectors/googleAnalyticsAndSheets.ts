@@ -64,12 +64,15 @@ async function getGoogleServiceToken(scope: string): Promise<string> {
     assertion: jwt,
   });
 
-  const res = await fetch("https://oauth2.googleapis.com/token", {
+  const tokenUrl = "https://oauth2.googleapis.com/token";
+  console.log("[GA4] Fetching URL:", tokenUrl, "(POST Google Service Account JWT token)");
+  const res = await fetch(tokenUrl, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[GA4] Response:", tokenUrl, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) throw new Error(`Google Service Account auth failed (${res.status})`);
   const json = (await res.json()) as { access_token?: string };
@@ -84,7 +87,9 @@ export async function testGa4Connection() {
   const creds = parseServiceAccount();
   const token = await getGoogleServiceToken("https://www.googleapis.com/auth/analytics.readonly");
   const propId = process.env.GA4_PROPERTY_ID!.trim();
-  const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propId)}:runReport`, {
+  const reportUrl = `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propId)}:runReport`;
+  console.log("[GA4] Fetching test report URL:", reportUrl);
+  const res = await fetch(reportUrl, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -94,6 +99,7 @@ export async function testGa4Connection() {
     }),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[GA4] Test report response:", reportUrl, "status=", res.status, "ok=", res.ok);
   if (!res.ok) {
     let detail = "";
     try {
@@ -119,7 +125,9 @@ export async function fetchGa4LandingPages(fromIso: string, toIso: string): Prom
   const token = await getGoogleServiceToken("https://www.googleapis.com/auth/analytics.readonly");
   const propId = process.env.GA4_PROPERTY_ID!.trim();
 
-  const res = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propId)}:runReport`, {
+  const reportUrl = `https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propId)}:runReport`;
+  console.log("[GA4] Fetching landing pages URL:", reportUrl, `(${fromIso.slice(0, 10)} to ${toIso.slice(0, 10)})`);
+  const res = await fetch(reportUrl, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -130,6 +138,7 @@ export async function fetchGa4LandingPages(fromIso: string, toIso: string): Prom
     }),
     signal: AbortSignal.timeout(10_000),
   });
+  console.log("[GA4] Landing pages response:", reportUrl, "status=", res.status, "ok=", res.ok);
 
   if (!res.ok) {
     let detail = "";
