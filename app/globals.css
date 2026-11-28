@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: #F8FAFC;
+    color: #0F172A;
+    line-height: 1.5;
+  }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+}
+
+@layer components {
+  .data-table {
+    @apply w-full text-sm border-collapse;
+  }
+  .data-table th {
+    @apply text-left py-3 px-4 text-xs font-bold text-text-secondary uppercase tracking-wide border-b border-surface-border bg-surface-muted/70 whitespace-nowrap;
+  }
+  .data-table td {
+    @apply py-3.5 px-4 border-b border-surface-divider text-sm text-text-primary align-middle;
+    font-variant-numeric: tabular-nums;
+  }
+  .data-table tr:last-child td {
+    @apply border-0;
+  }
+  .data-table tbody tr {
+    @apply transition-colors duration-150;
+  }
+  .data-table tbody tr:hover td {
+    @apply bg-surface-subtle/70;
+  }
+
+  .section-label {
+    @apply text-2xs font-semibold text-text-tertiary uppercase tracking-wider;
+  }
+
+  .panel {
+    @apply bg-surface rounded-xl border border-surface-border shadow-card;
+  }
+}

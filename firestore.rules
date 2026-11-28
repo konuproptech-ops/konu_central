@@ -1,0 +1,215 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Global Safety Net ───────────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Global Primitives ───────────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == '24211a05ka@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ─── Validation Blueprints ───────────────────────────────────────────────
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.uid == request.auth.uid || isAdmin())
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnotation(data) {
+      return data.keys().hasAll(['metricId', 'note', 'owner', 'dueDate', 'status', 'authorUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['metricId', 'note', 'owner', 'dueDate', 'status', 'authorUid', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.metricId is string && data.metricId.size() >= 2 && data.metricId.size() <= 16
+        && data.metricId.matches('^[A-Z0-9\\-]+$')
+        && data.note is string && data.note.size() >= 1 && data.note.size() <= 500
+        && data.owner is string && data.owner.size() >= 1 && data.owner.size() <= 80
+        && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 20
+        && data.status is string && data.status in ['open', 'in-progress', 'resolved']
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.authorUid == request.auth.uid || isAdmin())
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkbookSource(data) {
+      return data.keys().hasAll(['name', 'shareUrl', 'category', 'selectedSheets', 'lastRowCount', 'ownerUid', 'lastSyncAt', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'shareUrl', 'category', 'selectedSheets', 'lastRowCount', 'ownerUid', 'lastSyncAt', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.shareUrl is string && data.shareUrl.size() >= 10 && data.shareUrl.size() <= 1000
+        && data.shareUrl.matches('^https://.*')
+        && data.category is string && data.category in ['active_leads', 'site_visits', 'campaign_leads', 'marketing_spend', 'targets']
+        && data.selectedSheets is list && data.selectedSheets.size() <= 20
+        && (data.selectedSheets.size() == 0 || (data.selectedSheets[0] is string && data.selectedSheets[0].size() <= 120))
+        && data.lastRowCount is int && data.lastRowCount >= 0 && data.lastRowCount <= 1000000
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.lastSyncAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkbookRecord(data) {
+      return data.keys().hasAll(['workbookId', 'worksheetName', 'sourceRowNumber', 'rowHash', 'recordType', 'summary', 'ownerUid', 'syncedAt', 'updatedAt'])
+        && data.keys().hasOnly(['workbookId', 'worksheetName', 'sourceRowNumber', 'rowHash', 'recordType', 'summary', 'ownerUid', 'syncedAt', 'updatedAt'])
+        && isValidId(data.workbookId)
+        && data.worksheetName is string && data.worksheetName.size() >= 1 && data.worksheetName.size() <= 120
+        && data.sourceRowNumber is int && data.sourceRowNumber >= 1 && data.sourceRowNumber <= 1000000
+        && data.rowHash is string && data.rowHash.size() >= 1 && data.rowHash.size() <= 128
+        && data.recordType is string && data.recordType in ['lead', 'site_visit', 'spend', 'target']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && (data.ownerUid == request.auth.uid || isAdmin())
+        && data.syncedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ─── Collection Rules ────────────────────────────────────────────────────
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])));
+      allow delete: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /annotations/{annotationId} {
+      allow get: if isSignedIn() && isValidId(annotationId) && (existing().authorUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(annotationId)
+        && isValidAnnotation(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(annotationId)
+        && isValidAnnotation(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().metricId == existing().metricId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().authorUid == request.auth.uid
+            && existing().status != 'resolved'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'owner', 'dueDate', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(annotationId) && (existing().authorUid == request.auth.uid || isAdmin());
+    }
+
+    match /workbooks/{workbookId} {
+      allow get: if isSignedIn() && isValidId(workbookId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(workbookId)
+        && isValidWorkbookSource(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(workbookId)
+        && isValidWorkbookSource(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'selectedSheets', 'lastRowCount', 'lastSyncAt', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(workbookId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    match /workbookRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(recordId)
+        && isValidWorkbookRecord(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().syncedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workbooks/$(incoming().workbookId))
+        && get(/databases/$(database)/documents/workbooks/$(incoming().workbookId)).data.ownerUid == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(recordId)
+        && isValidWorkbookRecord(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().workbookId == existing().workbookId
+        && incoming().syncedAt == existing().syncedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rowHash', 'summary', 'updatedAt']))
+        );
+      allow delete: if isSignedIn() && isValidId(recordId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+  }
+}

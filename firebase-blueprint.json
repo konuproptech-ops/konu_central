@@ -1,0 +1,234 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated executive or team member profile synced to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Server-governed admin allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Annotation": {
+      "title": "Executive Annotation",
+      "description": "CEO KPI observation and assigned follow-up action item.",
+      "type": "object",
+      "properties": {
+        "metricId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in-progress", "resolved"]
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["metricId", "note", "owner", "dueDate", "status", "authorUid", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WorkbookSource": {
+      "title": "SharePoint Excel Workbook Source",
+      "description": "Registered Microsoft SharePoint / OneDrive Excel workbook with worksheet selection and sync state.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shareUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000,
+          "pattern": "^https://"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["active_leads", "site_visits", "campaign_leads", "marketing_spend", "targets"]
+        },
+        "selectedSheets": {
+          "type": "array",
+          "description": "Up to 20 worksheet names selected for sync."
+        },
+        "lastRowCount": {
+          "type": "integer"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastSyncAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "shareUrl", "category", "selectedSheets", "lastRowCount", "ownerUid", "lastSyncAt", "createdAt", "updatedAt"]
+    },
+    "WorkbookRecord": {
+      "title": "Standardized Workbook Record",
+      "description": "Normalized operational row synced from SharePoint Excel preserving source workbook, worksheet, and row hash.",
+      "type": "object",
+      "properties": {
+        "workbookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "worksheetName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sourceRowNumber": {
+          "type": "integer"
+        },
+        "rowHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "recordType": {
+          "type": "string",
+          "enum": ["lead", "site_visit", "spend", "target"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workbookId", "worksheetName", "sourceRowNumber", "rowHash", "recordType", "summary", "ownerUid", "syncedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile keyed by Firebase Auth UID."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role allowlist."
+    },
+    "/annotations/{annotationId}": {
+      "schema": { "$ref": "#/entities/Annotation" },
+      "description": "Persistent CEO KPI annotations and action items."
+    },
+    "/workbooks/{workbookId}": {
+      "schema": { "$ref": "#/entities/WorkbookSource" },
+      "description": "Registered SharePoint Excel workbooks and sync metadata."
+    },
+    "/workbookRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/WorkbookRecord" },
+      "description": "Normalized rows synced from SharePoint workbooks."
+    }
+  }
+}
